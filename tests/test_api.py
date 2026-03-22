@@ -127,6 +127,9 @@ def test_cancel_pending_job(client):
     mock_job.progress_pct = 0
     mock_job.created_at = "2026-01-01T00:00:00+00:00"
     mock_job.updated_at = "2026-01-01T00:00:00+00:00"
+    mock_job.bcpra_metadata = None
+    mock_job.target_size_bytes = None
+    mock_job.target_compression_ratio = None
 
     mock_db = AsyncMock()
     mock_result = MagicMock()
@@ -217,6 +220,9 @@ def test_cancel_job_without_celery_task_id(client):
     mock_job.progress_pct = 0
     mock_job.created_at = "2026-01-01T00:00:00+00:00"
     mock_job.updated_at = "2026-01-01T00:00:00+00:00"
+    mock_job.bcpra_metadata = None
+    mock_job.target_size_bytes = None
+    mock_job.target_compression_ratio = None
 
     mock_db = AsyncMock()
     mock_result = MagicMock()

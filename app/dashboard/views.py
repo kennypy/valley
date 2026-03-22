@@ -15,7 +15,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 async def index(request: Request):
     """Job list and upload form."""
     return templates.TemplateResponse(
-        "index.html", {"request": request, "csrf_token": generate_csrf_token()}
+        request, "index.html", {"csrf_token": generate_csrf_token()}
     )
 
 
@@ -23,7 +23,7 @@ async def index(request: Request):
 async def job_detail(request: Request, job_id: str):
     """Single job detail page."""
     return templates.TemplateResponse(
-        "job_detail.html", {"request": request, "job_id": job_id}
+        request, "job_detail.html", {"job_id": job_id}
     )
 
 
@@ -31,11 +31,11 @@ async def job_detail(request: Request, job_id: str):
 async def setup_page(request: Request):
     """API key setup page."""
     return templates.TemplateResponse(
-        "setup.html", {"request": request, "csrf_token": generate_csrf_token()}
+        request, "setup.html", {"csrf_token": generate_csrf_token()}
     )
 
 
 @dashboard_router.get("/stats", response_class=HTMLResponse)
 async def stats_page(request: Request):
     """Compression statistics dashboard."""
-    return templates.TemplateResponse("stats.html", {"request": request})
+    return templates.TemplateResponse(request, "stats.html")
