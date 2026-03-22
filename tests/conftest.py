@@ -27,7 +27,7 @@ def mock_user():
 @pytest.fixture
 def client(mock_user):
     """Create a test client with mocked dependencies."""
-    with patch("app.storage.ensure_bucket", new_callable=AsyncMock):
+    with patch("app.main._run_startup_checks", new_callable=AsyncMock):
         # Disable rate limiting in tests (no Redis available)
         from app.rate_limit import limiter
 

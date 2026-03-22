@@ -40,12 +40,47 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         return response
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup: ensure S3 bucket exists
+async def _run_startup_checks() -> None:
+    """Verify connectivity to Postgres, Redis, and S3 before accepting traffic."""
+    import logging
+
+    import sqlalchemy
+
+    logger = logging.getLogger(__name__)
+
+    # 1. Database connectivity
+    try:
+        from app.database import async_engine
+
+        async with async_engine.connect() as conn:
+            await conn.execute(sqlalchemy.text("SELECT 1"))
+        logger.info("Startup check: PostgreSQL connection OK")
+    except Exception as e:
+        logger.error(f"Startup check: PostgreSQL connection FAILED: {e}")
+        raise RuntimeError(f"Cannot connect to PostgreSQL: {e}") from e
+
+    # 2. Redis connectivity
+    try:
+        import redis as redis_lib
+
+        r = redis_lib.from_url(settings.REDIS_URL, socket_connect_timeout=5)
+        r.ping()
+        r.close()
+        logger.info("Startup check: Redis connection OK")
+    except Exception as e:
+        logger.error(f"Startup check: Redis connection FAILED: {e}")
+        raise RuntimeError(f"Cannot connect to Redis: {e}") from e
+
+    # 3. S3 bucket
     from app.storage import ensure_bucket
 
     await ensure_bucket()
+    logger.info("Startup check: S3 bucket OK")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await _run_startup_checks()
     yield
 
 
