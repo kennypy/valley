@@ -6,6 +6,7 @@ Cloud service for semantic compression of images and video. Valley analyzes medi
 
 - **Semantic quality mapping** — YOLO + SAM detect objects, assign per-region quality based on semantic importance
 - **User-configurable priorities** — Declarative API: `{"face": 0.95, "text": 0.90, "background": 0.30}`
+- **Budget-Constrained Perceptual Rate Allocation (BCPRA)** — Novel algorithm that optimally distributes compression quality across semantic regions given a target file size budget via per-region R-D probing and Lagrangian optimization
 - **Neural compression** — CompressAI (cheng2020-anchor) for AI-based image compression
 - **Video ROI encoding** — FFmpeg addroi filter with semantic-aware quality offsets
 - **Task-preservation guarantees** — Optional feedback loop validates OCR/face detection accuracy post-compression
@@ -50,7 +51,7 @@ docker compose up --build
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/jobs/upload` | Upload file for compression (rate limited: 10/min) |
+| POST | `/api/jobs/upload` | Upload file for compression (rate limited: 10/min, supports BCPRA target sizing) |
 | GET | `/api/jobs/{id}` | Get job status |
 | GET | `/api/jobs/{id}/download` | Get presigned download URL |
 | GET | `/api/jobs/{id}/preview` | Get presigned URLs for original + compressed |
@@ -75,6 +76,18 @@ curl -X POST http://localhost:8000/api/jobs/upload \
   -F "quality_preset=medium" \
   -F "use_ai_compression=true" \
   -F 'semantic_priorities={"face": 0.95, "text": 0.90, "background": 0.30}'
+
+# Upload with BCPRA target file size (optimal quality allocation)
+curl -X POST http://localhost:8000/api/jobs/upload \
+  -H "X-API-Key: valley_your_key_here" \
+  -F "file=@photo.jpg" \
+  -F "target_size_bytes=50000"
+
+# Upload with BCPRA target compression ratio (e.g., 10x)
+curl -X POST http://localhost:8000/api/jobs/upload \
+  -H "X-API-Key: valley_your_key_here" \
+  -F "file=@photo.jpg" \
+  -F "target_compression_ratio=10.0"
 
 # Check job status
 curl http://localhost:8000/api/jobs/{job_id} -H "X-API-Key: valley_your_key_here"
@@ -111,7 +124,7 @@ curl http://localhost:8000/api/jobs/{job_id}/download -H "X-API-Key: valley_your
 # Install dev dependencies
 pip install -e ".[dev]"
 
-# Run all tests (44 tests)
+# Run all tests (187 tests)
 pytest tests/ -v
 
 # Run without integration tests
