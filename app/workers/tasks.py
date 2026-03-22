@@ -83,16 +83,17 @@ def compress_media(self, job_id: str):
                 ),
             )
 
-        # Upload compressed file to S3
-        s3_key = f"compressed/{job_id}/output{output_ext}"
-        upload_file_sync(output_path, s3_key)
-
-        # Update job with results
+        # Compute results before S3 upload
         elapsed = time.time() - start_time
         output_size = output_path.stat().st_size
         input_size = job.input_size_bytes or input_path.stat().st_size
         ratio = input_size / output_size if output_size > 0 else 0
 
+        # Upload compressed file to S3
+        s3_key = f"compressed/{job_id}/output{output_ext}"
+        upload_file_sync(output_path, s3_key)
+
+        # Only mark completed after S3 upload succeeds
         job.status = "completed"
         job.compressed_s3_key = s3_key
         job.output_size_bytes = output_size
@@ -139,9 +140,16 @@ def compress_media(self, job_id: str):
         except Exception:
             logger.exception("Failed to update job status to failed")
 
-        # Retry if retries remaining
+        # Retry if retries remaining, otherwise send to dead letter queue
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=30 * (self.request.retries + 1))
+        else:
+            # Permanently failed — route to dead letter queue
+            celery_app.send_task(
+                "app.workers.tasks.handle_dead_letter",
+                args=[job_id, str(exc)[:1000]],
+                queue="dead_letter",
+            )
 
     finally:
         session.close()
@@ -313,6 +321,30 @@ def report_queue_depth():
     except Exception:
         logger.debug("Failed to report queue depth", exc_info=True)
         return {"error": "failed"}
+
+
+@celery_app.task(name="app.workers.tasks.handle_dead_letter")
+def handle_dead_letter(job_id: str, error_message: str):
+    """Handle permanently failed tasks after all retries exhausted."""
+    from app.models import Job
+
+    session = _get_db_session()
+    try:
+        job = session.query(Job).filter(Job.id == uuid.UUID(job_id)).one()
+        if job.status != "failed":
+            job.status = "failed"
+            job.error_message = f"Permanently failed: {error_message}"
+            session.commit()
+
+        logger.error(
+            f"Dead letter: job {job_id} permanently failed after all retries: "
+            f"{error_message[:200]}",
+            extra={"job_id": job_id},
+        )
+    except Exception:
+        logger.exception(f"Dead letter handler failed for job {job_id}")
+    finally:
+        session.close()
 
 
 def _get_output_extension(media_type: str, original_filename: str) -> str:
