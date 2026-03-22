@@ -33,10 +33,11 @@ def compress_image(
     use_ai: bool,
     semantic_priorities: dict | None = None,
     task_guarantees: dict | None = None,
+    target_size_bytes: int | None = None,
 ) -> dict:
     """
     Full image compression pipeline.
-    Returns dict with regions_detected summary.
+    Returns dict with regions_detected summary and optional bcpra_metadata.
     """
     # Load and validate image
     img = Image.open(input_path)
@@ -48,11 +49,32 @@ def compress_image(
     regions_summary = summarize_regions(regions)
     logger.info(f"Detected regions: {regions_summary}")
 
-    # Step 2: Build quality map
+    # Step 2: Build quality map (BCPRA or heuristic)
     h, w = img_array.shape[:2]
-    quality_map = build_pixel_quality_map(
-        regions, (h, w), quality_preset, semantic_priorities
-    )
+    bcpra_metadata = None
+
+    if target_size_bytes is not None:
+        from app.compression.rate_allocator import allocate_quality_budget
+
+        bcpra_result = allocate_quality_budget(
+            image=img_array,
+            regions=regions,
+            target_size_bytes=target_size_bytes,
+            task_weights=task_guarantees,
+            semantic_priorities=semantic_priorities,
+        )
+        quality_map = bcpra_result.quality_map
+        bcpra_metadata = {
+            "region_assignments": bcpra_result.region_assignments,
+            "estimated_size_bytes": bcpra_result.estimated_size_bytes,
+            "target_size_bytes": bcpra_result.target_size_bytes,
+            "lambda_final": bcpra_result.lambda_final,
+            "iterations": bcpra_result.iterations,
+        }
+    else:
+        quality_map = build_pixel_quality_map(
+            regions, (h, w), quality_preset, semantic_priorities
+        )
 
     # Step 3: Compress
     if use_ai:
@@ -64,6 +86,28 @@ def compress_image(
     else:
         _compress_traditional(img_array, quality_map, quality_preset, output_path)
 
+    # Step 4: Post-compression size adjustment for BCPRA
+    if target_size_bytes is not None and settings.BCPRA_POST_COMPRESSION_ADJUST:
+        output_size = output_path.stat().st_size
+        for adjust_pass in range(2):
+            if output_size <= target_size_bytes * 1.1:
+                break
+            # Scale down quality proportionally
+            scale = target_size_bytes / output_size
+            quality_map = np.clip(quality_map * scale, 0.0, 1.0)
+            if use_ai:
+                try:
+                    _compress_with_compressai(img_array, quality_map, quality_preset, output_path)
+                except Exception:
+                    _compress_traditional(img_array, quality_map, quality_preset, output_path)
+            else:
+                _compress_traditional(img_array, quality_map, quality_preset, output_path)
+            output_size = output_path.stat().st_size
+            logger.info(
+                "BCPRA size adjustment pass %d: %d bytes (target: %d)",
+                adjust_pass + 1, output_size, target_size_bytes,
+            )
+
     # Step 5: Task validation (Patent #2) - optional feedback loop
     if task_guarantees:
         _validate_and_adjust(
@@ -71,7 +115,10 @@ def compress_image(
             regions, task_guarantees, semantic_priorities,
         )
 
-    return {"regions_detected": regions_summary}
+    result = {"regions_detected": regions_summary}
+    if bcpra_metadata is not None:
+        result["bcpra_metadata"] = bcpra_metadata
+    return result
 
 
 def _compress_traditional(

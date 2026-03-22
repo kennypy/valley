@@ -20,6 +20,16 @@ class JobUploadParams(BaseModel):
         default=None,
         description='Downstream task accuracy thresholds, e.g. {"ocr_accuracy": 0.95}',
     )
+    target_size_bytes: Optional[int] = Field(
+        default=None,
+        ge=1024,
+        description="Target output file size in bytes. Enables BCPRA rate allocation.",
+    )
+    target_compression_ratio: Optional[float] = Field(
+        default=None,
+        gt=1.0,
+        description="Target compression ratio (e.g., 10.0 = 10x). Enables BCPRA rate allocation.",
+    )
 
 
 class JobResponse(BaseModel):
@@ -32,12 +42,15 @@ class JobResponse(BaseModel):
     priority: int
     semantic_priorities: Optional[dict] = None
     task_guarantees: Optional[dict] = None
+    target_size_bytes: Optional[int] = None
+    target_compression_ratio: Optional[float] = None
     input_size_bytes: Optional[int] = None
     output_size_bytes: Optional[int] = None
     compression_ratio: Optional[float] = None
     processing_time_sec: Optional[float] = None
     regions_detected: Optional[dict] = None
     error_message: Optional[str] = None
+    bcpra_metadata: Optional[dict] = None
     progress_pct: int = 0
     created_at: datetime
     updated_at: datetime

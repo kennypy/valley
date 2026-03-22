@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     MAX_VIDEO_DURATION_SEC: int = 3600  # 1 hour
     MAX_VIDEO_RESOLUTION: int = 7680  # 8K width
 
+    # BCPRA (Budget-Constrained Perceptual Rate Allocation)
+    BCPRA_PROBE_LEVELS: int = 6
+    BCPRA_MAX_ITERATIONS: int = 20
+    BCPRA_TOLERANCE: float = 0.05
+    BCPRA_MAX_REGIONS: int = 50
+    BCPRA_DISTORTION_SSIM_WEIGHT: float = 1.0
+    BCPRA_POST_COMPRESSION_ADJUST: bool = True
+
     # Database SSL (set to "require" in production)
     DB_SSLMODE: str = ""
 

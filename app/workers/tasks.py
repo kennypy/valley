@@ -63,6 +63,11 @@ def compress_media(self, job_id: str):
         # Download original from S3
         download_file_sync(job.original_s3_key, input_path)
 
+        # Compute target size for BCPRA
+        target_size = job.target_size_bytes
+        if target_size is None and job.target_compression_ratio and job.input_size_bytes:
+            target_size = int(job.input_size_bytes / job.target_compression_ratio)
+
         # Run compression pipeline
         if job.media_type == "image":
             result = _compress_image(
@@ -72,6 +77,7 @@ def compress_media(self, job_id: str):
                 use_ai=job.use_ai_compression,
                 semantic_priorities=job.semantic_priorities,
                 task_guarantees=job.task_guarantees,
+                target_size_bytes=target_size,
             )
         else:
             result = _compress_video(
@@ -100,6 +106,7 @@ def compress_media(self, job_id: str):
         job.compression_ratio = round(ratio, 2)
         job.processing_time_sec = round(elapsed, 2)
         job.regions_detected = result.get("regions_detected")
+        job.bcpra_metadata = result.get("bcpra_metadata")
         job.progress_pct = 100
         session.commit()
 
@@ -379,6 +386,7 @@ def _compress_image(
     use_ai: bool,
     semantic_priorities: dict | None,
     task_guarantees: dict | None,
+    target_size_bytes: int | None = None,
 ) -> dict:
     """Run the image compression pipeline."""
     from app.compression.image import compress_image
@@ -390,6 +398,7 @@ def _compress_image(
         use_ai=use_ai,
         semantic_priorities=semantic_priorities,
         task_guarantees=task_guarantees,
+        target_size_bytes=target_size_bytes,
     )
     return result
 
