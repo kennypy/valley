@@ -1,10 +1,7 @@
 """Tests for Celery worker tasks."""
 
 import uuid
-from pathlib import Path
-from unittest.mock import MagicMock, patch, PropertyMock
-
-import pytest
+from unittest.mock import MagicMock, patch
 
 
 class TestCompressMediaTask:
@@ -69,6 +66,48 @@ class TestCompressMediaTask:
         assert mock_job.progress_pct == 50
         mock_session.commit.assert_called_once()
 
+class TestCleanupTask:
+    @patch("app.workers.tasks._get_db_session")
+    def test_cleanup_no_expired_jobs(self, mock_get_session):
+        """Cleanup with no expired jobs returns zero counts."""
+        from app.workers.tasks import cleanup_expired_jobs
+
+        mock_session = MagicMock()
+        mock_session.query.return_value.filter.return_value.all.return_value = []
+        mock_get_session.return_value = mock_session
+
+        result = cleanup_expired_jobs()
+        assert result == {"deleted": 0, "bytes_reclaimed": 0}
+
+    @patch("app.workers.tasks._get_db_session")
+    @patch("app.storage.delete_file")
+    def test_cleanup_returns_summary(self, mock_delete, mock_get_session):
+        """Cleanup should return deleted count and bytes reclaimed."""
+        from app.workers.tasks import cleanup_expired_jobs
+
+        mock_session = MagicMock()
+        job1 = MagicMock()
+        job1.input_size_bytes = 1000
+        job1.output_size_bytes = 500
+        job1.original_s3_key = "originals/1/test.jpg"
+        job1.compressed_s3_key = "compressed/1/output.webp"
+
+        job2 = MagicMock()
+        job2.input_size_bytes = 2000
+        job2.output_size_bytes = None
+        job2.original_s3_key = "originals/2/test.jpg"
+        job2.compressed_s3_key = None
+
+        mock_session.query.return_value.filter.return_value.all.return_value = [job1, job2]
+        mock_get_session.return_value = mock_session
+
+        result = cleanup_expired_jobs()
+        assert result["deleted"] == 2
+        assert result["bytes_reclaimed"] == 3500  # (1000+500) + (2000+0)
+        mock_session.commit.assert_called_once()
+
+
+class TestOutputExtensions:
     def test_get_output_extension_image(self):
         from app.workers.tasks import _get_output_extension
 

@@ -12,7 +12,7 @@ from app.config import settings
 from app.database import get_db
 from app.rate_limit import limiter
 from app.models import Job, User
-from app.schemas import JobCreateResponse, JobListResponse, JobResponse, JobUploadParams
+from app.schemas import BatchUploadResponse, JobCreateResponse, JobListResponse, JobResponse
 from app.storage import delete_file_async, generate_presigned_url, upload_fileobj
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -132,6 +132,119 @@ async def upload_file(
     await db.commit()
 
     return JobCreateResponse(job_id=job_id, status="pending")
+
+
+MAX_BATCH_FILES = 10
+
+
+@router.post("/upload/batch", response_model=BatchUploadResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.RATE_LIMIT_UPLOAD)
+async def upload_batch(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    quality_preset: str = Form(default="medium"),
+    use_ai_compression: bool = Form(default=True),
+    priority: int = Form(default=5),
+    semantic_priorities: Optional[str] = Form(default=None),
+    task_guarantees: Optional[str] = Form(default=None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload multiple files for semantic compression in a single request."""
+    import json
+
+    if len(files) > MAX_BATCH_FILES:
+        raise HTTPException(400, f"Maximum {MAX_BATCH_FILES} files per batch")
+    if len(files) == 0:
+        raise HTTPException(400, "At least one file is required")
+
+    # Validate shared params
+    if quality_preset not in ("low", "medium", "high", "max"):
+        raise HTTPException(400, "quality_preset must be one of: low, medium, high, max")
+    if not 1 <= priority <= 10:
+        raise HTTPException(400, "priority must be between 1 and 10")
+
+    parsed_priorities = None
+    if semantic_priorities:
+        try:
+            parsed_priorities = json.loads(semantic_priorities)
+        except json.JSONDecodeError:
+            raise HTTPException(400, "semantic_priorities must be valid JSON")
+
+    parsed_guarantees = None
+    if task_guarantees:
+        try:
+            parsed_guarantees = json.loads(task_guarantees)
+        except json.JSONDecodeError:
+            raise HTTPException(400, "task_guarantees must be valid JSON")
+
+    created_jobs = []
+
+    for file in files:
+        # Read and validate each file
+        header = await file.read(8192)
+        if len(header) == 0:
+            raise HTTPException(400, f"Empty file: {file.filename}")
+
+        detected_mime = magic.from_buffer(header, mime=True)
+        if detected_mime not in ALLOWED_TYPES:
+            raise HTTPException(
+                400,
+                f"Unsupported file type for {file.filename}: {detected_mime}. "
+                f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
+            )
+
+        await file.seek(0)
+        content = await file.read()
+        file_size = len(content)
+        max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+        if file_size > max_bytes:
+            raise HTTPException(400, f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+
+        media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
+        safe_filename = _sanitize_filename(file.filename or "upload")
+
+        job_id = uuid.uuid4()
+        s3_key = f"originals/{job_id}/{safe_filename}"
+
+        await upload_fileobj(io.BytesIO(content), s3_key)
+
+        job = Job(
+            id=job_id,
+            user_id=user.id,
+            status="pending",
+            media_type=media_type,
+            original_filename=safe_filename,
+            original_s3_key=s3_key,
+            quality_preset=quality_preset,
+            use_ai_compression=use_ai_compression,
+            priority=priority,
+            semantic_priorities=parsed_priorities,
+            task_guarantees=parsed_guarantees,
+            input_size_bytes=file_size,
+        )
+        db.add(job)
+        created_jobs.append((job, job_id))
+
+    await db.commit()
+
+    # Dispatch Celery tasks after commit
+    from app.workers.celery_app import celery_app
+
+    for job, job_id in created_jobs:
+        task = celery_app.send_task(
+            "app.workers.tasks.compress_media",
+            args=[str(job_id)],
+            queue="compression",
+        )
+        job.celery_task_id = task.id
+
+    await db.commit()
+
+    return BatchUploadResponse(
+        jobs=[JobCreateResponse(job_id=j.id, status="pending") for j, _ in created_jobs],
+        total=len(created_jobs),
+    )
 
 
 @router.get("/{job_id}", response_model=JobResponse)

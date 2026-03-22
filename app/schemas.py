@@ -109,3 +109,37 @@ class UserResponse(BaseModel):
     is_admin: bool
 
     model_config = {"from_attributes": True}
+
+
+# --- Webhook schemas ---
+
+
+class WebhookCreate(BaseModel):
+    url: str = Field(max_length=500)
+    events: list[str] = Field(
+        description='Event types to subscribe to, e.g. ["job.completed", "job.failed"]'
+    )
+    secret: str = Field(min_length=8, max_length=255)
+
+
+class WebhookResponse(BaseModel):
+    id: uuid.UUID
+    url: str
+    events: list[str]
+    is_active: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class WebhookListResponse(BaseModel):
+    webhooks: list[WebhookResponse]
+    total: int
+
+
+# --- Batch schemas ---
+
+
+class BatchUploadResponse(BaseModel):
+    jobs: list[JobCreateResponse]
+    total: int

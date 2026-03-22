@@ -106,6 +106,8 @@ def compress_media(self, job_id: str):
             extra={"job_id": job_id},
         )
 
+        _dispatch_webhooks(session, job_id, "job.completed")
+
     except Exception as exc:
         logger.exception(f"Job {job_id} failed: {exc}")
         try:
@@ -115,6 +117,7 @@ def compress_media(self, job_id: str):
                 status="failed",
                 error_message=str(exc)[:1000],
             )
+            _dispatch_webhooks(session, job_id, "job.failed")
         except Exception:
             logger.exception("Failed to update job status to failed")
 
@@ -126,6 +129,90 @@ def compress_media(self, job_id: str):
         session.close()
         if tmp_dir and tmp_dir.exists():
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _dispatch_webhooks(session, job_id: str, event_type: str):
+    """Find matching webhooks for the job's user and dispatch delivery tasks."""
+    from app.models import Job, Webhook
+
+    try:
+        job = session.query(Job).filter(Job.id == uuid.UUID(job_id)).one()
+        webhooks = (
+            session.query(Webhook)
+            .filter(
+                Webhook.user_id == job.user_id,
+                Webhook.is_active.is_(True),
+            )
+            .all()
+        )
+        for wh in webhooks:
+            if event_type in (wh.events or []):
+                celery_app.send_task(
+                    "app.workers.tasks.deliver_webhook",
+                    args=[str(wh.id), str(job_id), event_type],
+                )
+    except Exception:
+        logger.exception(f"Failed to dispatch webhooks for job {job_id}")
+
+
+@celery_app.task(
+    name="app.workers.tasks.deliver_webhook",
+    bind=True,
+    max_retries=3,
+    acks_late=True,
+)
+def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
+    """Deliver a webhook notification to a registered URL."""
+    import hashlib
+    import hmac
+    import json
+
+    import requests
+
+    from app.models import Job, Webhook
+
+    session = _get_db_session()
+    try:
+        wh = session.query(Webhook).filter(Webhook.id == uuid.UUID(webhook_id)).one()
+        job = session.query(Job).filter(Job.id == uuid.UUID(job_id)).one()
+
+        payload = json.dumps(
+            {
+                "event": event_type,
+                "job_id": str(job.id),
+                "status": job.status,
+                "media_type": job.media_type,
+                "original_filename": job.original_filename,
+                "compression_ratio": job.compression_ratio,
+                "processing_time_sec": job.processing_time_sec,
+                "error_message": job.error_message,
+            },
+            default=str,
+        )
+
+        signature = hmac.new(
+            wh.secret.encode(), payload.encode(), hashlib.sha256
+        ).hexdigest()
+
+        response = requests.post(
+            wh.url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "X-Valley-Signature": signature,
+                "X-Valley-Event": event_type,
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+        logger.info(f"Webhook delivered: {event_type} for job {job_id} to {wh.url}")
+
+    except Exception as exc:
+        logger.warning(f"Webhook delivery failed for {webhook_id}: {exc}")
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=5 * (2**self.request.retries))
+    finally:
+        session.close()
 
 
 def _get_output_extension(media_type: str, original_filename: str) -> str:
@@ -191,10 +278,12 @@ def cleanup_expired_jobs():
 
         if not expired:
             logger.info("No expired jobs to clean up")
-            return
+            return {"deleted": 0, "bytes_reclaimed": 0}
 
         deleted = 0
+        bytes_reclaimed = 0
         for job in expired:
+            bytes_reclaimed += (job.input_size_bytes or 0) + (job.output_size_bytes or 0)
             for s3_key in [job.original_s3_key, job.compressed_s3_key]:
                 if s3_key:
                     try:
@@ -205,9 +294,13 @@ def cleanup_expired_jobs():
             deleted += 1
 
         session.commit()
-        logger.info(f"Cleaned up {deleted} expired jobs")
+        logger.info(
+            f"Cleaned up {deleted} expired jobs, reclaimed {bytes_reclaimed} bytes"
+        )
+        return {"deleted": deleted, "bytes_reclaimed": bytes_reclaimed}
     except Exception as e:
         session.rollback()
         logger.exception(f"Cleanup failed: {e}")
+        return {"deleted": 0, "bytes_reclaimed": 0, "error": str(e)}
     finally:
         session.close()
