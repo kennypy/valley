@@ -7,7 +7,7 @@ when needed (images only; video uses YOLO bboxes directly).
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 

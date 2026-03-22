@@ -63,7 +63,7 @@ class TestUploadFlow:
         fake_jpeg = jpeg_header + b"\x00" * 200
 
         with patch("app.api.jobs.upload_fileobj", new_callable=AsyncMock) as mock_upload:
-            with patch("app.api.jobs.get_db") as mock_get_db:
+            with patch("app.api.jobs.get_db"):
                 mock_session = AsyncMock()
                 mock_session.commit = AsyncMock()
 

@@ -8,7 +8,6 @@ Patent #2: Task-preservation feedback loop (optional)
 """
 
 import logging
-import time
 from pathlib import Path
 
 import numpy as np
@@ -86,8 +85,6 @@ def _compress_traditional(
     per tile from quality map, encode accordingly.
     """
     h, w = image.shape[:2]
-    tile_size = 64
-    pil_img = Image.fromarray(image)
 
     # Compute global weighted quality
     avg_quality = float(np.mean(quality_map))
