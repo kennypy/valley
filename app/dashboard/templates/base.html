@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Valley{% endblock %} — Semantic Compression</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <style>
+        :root { --pico-font-size: 16px; }
+        nav { margin-bottom: 2rem; }
+        .badge { display: inline-block; padding: 0.2em 0.6em; border-radius: 4px; font-size: 0.85em; font-weight: 600; }
+        .badge-pending { background: #ffc107; color: #000; }
+        .badge-processing { background: #17a2b8; color: #fff; }
+        .badge-completed { background: #28a745; color: #fff; }
+        .badge-failed { background: #dc3545; color: #fff; }
+        .badge-cancelled { background: #6c757d; color: #fff; }
+        .stat-card { text-align: center; padding: 1.5rem; }
+        .stat-card h2 { margin-bottom: 0.25rem; }
+        .stat-card p { color: var(--pico-muted-color); margin: 0; }
+        .upload-zone { border: 2px dashed var(--pico-muted-border-color); border-radius: 8px; padding: 2rem; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+        .upload-zone.dragover { border-color: var(--pico-primary); background: var(--pico-primary-focus); }
+        .ratio { font-weight: 700; color: var(--pico-primary); }
+        table { font-size: 0.9em; }
+        progress { width: 100%; }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <nav class="container">
+        <ul>
+            <li><strong><a href="/">Valley</a></strong></li>
+        </ul>
+        <ul>
+            <li><a href="/">Jobs</a></li>
+            <li><a href="/stats">Stats</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="container">
+        <small>Valley — Semantic Compression Service</small>
+    </footer>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

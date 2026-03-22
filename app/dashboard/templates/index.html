@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+
+{% block content %}
+<h1>Compression Jobs</h1>
+
+<!-- Upload Form -->
+<article>
+    <header><h3>Upload New File</h3></header>
+    <div class="upload-zone" id="uploadZone">
+        <p>Drag & drop an image or video here, or click to browse</p>
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" hidden>
+    </div>
+    <div class="grid" style="margin-top: 1rem;">
+        <label>
+            Quality Preset
+            <select id="qualityPreset">
+                <option value="low">Low (smallest file)</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+                <option value="max">Maximum (best quality)</option>
+            </select>
+        </label>
+        <label>
+            AI Compression
+            <select id="useAi">
+                <option value="true" selected>Enabled (neural codec)</option>
+                <option value="false">Disabled (traditional)</option>
+            </select>
+        </label>
+    </div>
+    <label>
+        Semantic Priorities (optional JSON)
+        <input type="text" id="semanticPriorities" placeholder='{"face": 0.95, "text": 0.90, "background": 0.30}'>
+    </label>
+    <button id="uploadBtn" disabled>Upload & Compress</button>
+    <progress id="uploadProgress" value="0" max="100" hidden></progress>
+    <p id="uploadStatus"></p>
+</article>
+
+<!-- Job List -->
+<h3>Recent Jobs</h3>
+<div id="jobList">
+    <p>Loading...</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const API_KEY = localStorage.getItem('valley_api_key') || '';
+const headers = API_KEY ? {'X-API-Key': API_KEY} : {};
+
+// Upload zone drag & drop
+const zone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const uploadBtn = document.getElementById('uploadBtn');
+let selectedFile = null;
+
+zone.addEventListener('click', () => fileInput.click());
+zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) {
+        selectedFile = e.dataTransfer.files[0];
+        zone.innerHTML = `<p>Selected: <strong>${selectedFile.name}</strong> (${(selectedFile.size / 1024 / 1024).toFixed(1)} MB)</p>`;
+        uploadBtn.disabled = false;
+    }
+});
+fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) {
+        selectedFile = fileInput.files[0];
+        zone.innerHTML = `<p>Selected: <strong>${selectedFile.name}</strong> (${(selectedFile.size / 1024 / 1024).toFixed(1)} MB)</p>`;
+        uploadBtn.disabled = false;
+    }
+});
+
+uploadBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    const form = new FormData();
+    form.append('file', selectedFile);
+    form.append('quality_preset', document.getElementById('qualityPreset').value);
+    form.append('use_ai_compression', document.getElementById('useAi').value);
+
+    const priorities = document.getElementById('semanticPriorities').value.trim();
+    if (priorities) form.append('semantic_priorities', priorities);
+
+    uploadBtn.disabled = true;
+    const progress = document.getElementById('uploadProgress');
+    const status = document.getElementById('uploadStatus');
+    progress.hidden = false;
+
+    try {
+        const resp = await fetch('/api/jobs/upload', { method: 'POST', headers, body: form });
+        const data = await resp.json();
+        if (resp.ok) {
+            status.textContent = `Job created: ${data.job_id}`;
+            progress.value = 100;
+            loadJobs();
+        } else {
+            status.textContent = `Error: ${data.detail || JSON.stringify(data)}`;
+        }
+    } catch (err) {
+        status.textContent = `Upload failed: ${err.message}`;
+    }
+    uploadBtn.disabled = false;
+});
+
+// Job list
+async function loadJobs() {
+    try {
+        const resp = await fetch('/api/jobs?per_page=50', { headers });
+        if (!resp.ok) {
+            document.getElementById('jobList').innerHTML = '<p>Set API key in localStorage("valley_api_key") to view jobs</p>';
+            return;
+        }
+        const data = await resp.json();
+        if (!data.jobs.length) {
+            document.getElementById('jobList').innerHTML = '<p>No jobs yet. Upload a file to get started.</p>';
+            return;
+        }
+
+        let html = `<table><thead><tr>
+            <th>ID</th><th>File</th><th>Type</th><th>Status</th>
+            <th>Ratio</th><th>Size</th><th>Time</th><th>Created</th>
+        </tr></thead><tbody>`;
+
+        for (const job of data.jobs) {
+            const shortId = job.id.substring(0, 8);
+            const badge = `<span class="badge badge-${job.status}">${job.status}</span>`;
+            const ratio = job.compression_ratio ? `<span class="ratio">${job.compression_ratio}x</span>` : '-';
+            const size = job.output_size_bytes
+                ? `${(job.input_size_bytes / 1024).toFixed(0)}KB → ${(job.output_size_bytes / 1024).toFixed(0)}KB`
+                : (job.input_size_bytes ? `${(job.input_size_bytes / 1024).toFixed(0)}KB` : '-');
+            const time = job.processing_time_sec ? `${job.processing_time_sec}s` : '-';
+            const created = new Date(job.created_at).toLocaleString();
+            const progress = job.status === 'processing' ? `<br><progress value="${job.progress_pct}" max="100"></progress>` : '';
+
+            html += `<tr>
+                <td><a href="/jobs/${job.id}">${shortId}...</a></td>
+                <td>${job.original_filename}</td>
+                <td>${job.media_type}</td>
+                <td>${badge}${progress}</td>
+                <td>${ratio}</td>
+                <td>${size}</td>
+                <td>${time}</td>
+                <td>${created}</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('jobList').innerHTML = html;
+    } catch (err) {
+        document.getElementById('jobList').innerHTML = `<p>Error loading jobs: ${err.message}</p>`;
+    }
+}
+
+loadJobs();
+setInterval(loadJobs, 5000);
+</script>
+{% endblock %}
