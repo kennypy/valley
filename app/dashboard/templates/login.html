@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div style="max-width: 480px; margin: 0 auto;">
+    <h1>Login</h1>
+    <article>
+        <form id="loginForm">
+            <label>
+                Email
+                <input type="email" id="loginEmail" placeholder="you@example.com" required>
+            </label>
+            <label>
+                Password
+                <input type="password" id="loginPassword" placeholder="Your password" required>
+            </label>
+            <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
+            <button type="submit" id="loginBtn">Login</button>
+            <p id="loginError" style="color: var(--pico-del-color);"></p>
+        </form>
+        <p>Don't have an account? <a href="/register">Register</a></p>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const errorEl = document.getElementById('loginError');
+    const btn = document.getElementById('loginBtn');
+    const csrfToken = document.getElementById('csrfToken').value;
+
+    errorEl.textContent = '';
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+
+    try {
+        const resp = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify({ email, password }),
+        });
+        const data = await resp.json();
+
+        if (resp.ok) {
+            valleyAuth.storeTokens(data.tokens.access_token, data.tokens.refresh_token);
+            showToast('Login successful', 'success');
+            window.location.href = '/';
+        } else {
+            errorEl.textContent = data.detail || 'Login failed';
+        }
+    } catch (err) {
+        errorEl.textContent = 'Network error: ' + err.message;
+    }
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+});
+</script>
+{% endblock %}

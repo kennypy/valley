@@ -12,10 +12,12 @@
     <div>
         <h4>Original</h4>
         <img id="originalPreview" style="max-width: 100%; border-radius: 8px;">
+        <video id="originalVideo" controls style="max-width: 100%; border-radius: 8px;" hidden></video>
     </div>
     <div>
         <h4>Compressed</h4>
         <img id="compressedPreview" style="max-width: 100%; border-radius: 8px;">
+        <video id="compressedVideo" controls style="max-width: 100%; border-radius: 8px;" hidden></video>
     </div>
 </div>
 
@@ -27,6 +29,7 @@
 <div style="margin-top: 2rem;">
     <a href="/" role="button" class="secondary">Back to Jobs</a>
     <button id="downloadBtn" hidden>Download Compressed</button>
+    <button id="cancelBtn" class="outline" hidden>Cancel Job</button>
     <button id="deleteBtn" class="outline secondary">Delete Job</button>
 </div>
 {% endblock %}
@@ -34,12 +37,10 @@
 {% block scripts %}
 <script>
 const jobId = '{{ job_id }}';
-const API_KEY = localStorage.getItem('valley_api_key') || '';
-const headers = API_KEY ? {'X-API-Key': API_KEY} : {};
 
 async function loadJob() {
     try {
-        const resp = await fetch(`/api/jobs/${jobId}`, { headers });
+        const resp = await valleyAuth.authFetch(`/api/jobs/${jobId}`);
         if (!resp.ok) {
             document.getElementById('jobDetail').innerHTML = '<p>Job not found or unauthorized.</p>';
             return;
@@ -81,6 +82,13 @@ async function loadJob() {
             document.getElementById('downloadBtn').hidden = false;
         }
 
+        // Show cancel button for pending/processing jobs
+        if (job.status === 'pending' || job.status === 'processing') {
+            document.getElementById('cancelBtn').hidden = false;
+        } else {
+            document.getElementById('cancelBtn').hidden = true;
+        }
+
         // Show regions if available
         if (job.regions_detected && Object.keys(job.regions_detected).length > 0) {
             const regionsSection = document.getElementById('regionsSection');
@@ -93,9 +101,9 @@ async function loadJob() {
             document.getElementById('regionsContent').innerHTML = regionsHtml;
         }
 
-        // Load image previews for completed image jobs
-        if (job.status === 'completed' && job.media_type === 'image') {
-            loadPreview();
+        // Load previews for completed jobs
+        if (job.status === 'completed') {
+            loadPreview(job.media_type);
         }
 
         // Keep polling if not in terminal state
@@ -107,18 +115,38 @@ async function loadJob() {
     }
 }
 
-async function loadPreview() {
+async function loadPreview(mediaType) {
     try {
-        const resp = await fetch(`/api/jobs/${jobId}/preview`, { headers });
+        const resp = await valleyAuth.authFetch(`/api/jobs/${jobId}/preview`);
         if (!resp.ok) return;
         const data = await resp.json();
         const section = document.getElementById('previewSection');
         section.hidden = false;
-        if (data.original_url) {
-            document.getElementById('originalPreview').src = data.original_url;
-        }
-        if (data.compressed_url) {
-            document.getElementById('compressedPreview').src = data.compressed_url;
+
+        if (mediaType === 'video') {
+            // Video preview
+            document.getElementById('originalPreview').hidden = true;
+            document.getElementById('compressedPreview').hidden = true;
+            const origVideo = document.getElementById('originalVideo');
+            const compVideo = document.getElementById('compressedVideo');
+            if (data.original_url) {
+                origVideo.src = data.original_url;
+                origVideo.hidden = false;
+            }
+            if (data.compressed_url) {
+                compVideo.src = data.compressed_url;
+                compVideo.hidden = false;
+            }
+        } else {
+            // Image preview
+            document.getElementById('originalVideo').hidden = true;
+            document.getElementById('compressedVideo').hidden = true;
+            if (data.original_url) {
+                document.getElementById('originalPreview').src = data.original_url;
+            }
+            if (data.compressed_url) {
+                document.getElementById('compressedPreview').src = data.compressed_url;
+            }
         }
     } catch (err) {
         console.error('Failed to load preview:', err);
@@ -126,16 +154,29 @@ async function loadPreview() {
 }
 
 document.getElementById('downloadBtn').addEventListener('click', async () => {
-    const resp = await fetch(`/api/jobs/${jobId}/download`, { headers });
+    const resp = await valleyAuth.authFetch(`/api/jobs/${jobId}/download`);
     const data = await resp.json();
     if (data.download_url) {
         window.open(data.download_url, '_blank');
     }
 });
 
+document.getElementById('cancelBtn').addEventListener('click', async () => {
+    if (!confirm('Cancel this job?')) return;
+    const resp = await valleyAuth.authFetch(`/api/jobs/${jobId}/cancel`, { method: 'POST' });
+    if (resp.ok) {
+        showToast('Job cancelled', 'info');
+        loadJob();
+    } else {
+        const data = await resp.json();
+        showToast('Cancel failed: ' + (data.detail || 'Unknown error'), 'error');
+    }
+});
+
 document.getElementById('deleteBtn').addEventListener('click', async () => {
     if (!confirm('Delete this job and all associated files?')) return;
-    await fetch(`/api/jobs/${jobId}`, { method: 'DELETE', headers });
+    await valleyAuth.authFetch(`/api/jobs/${jobId}`, { method: 'DELETE' });
+    showToast('Job deleted', 'info');
     window.location.href = '/';
 });
 

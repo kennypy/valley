@@ -22,10 +22,19 @@
         .ratio { font-weight: 700; color: var(--pico-primary); }
         table { font-size: 0.9em; }
         progress { width: 100%; }
+        /* Toast notifications */
+        .toast-container { position: fixed; top: 1rem; right: 1rem; z-index: 9999; display: flex; flex-direction: column; gap: 0.5rem; }
+        .toast { padding: 0.75rem 1.25rem; border-radius: 6px; color: #fff; font-size: 0.9em; opacity: 0; transform: translateX(100%); transition: opacity 0.3s, transform 0.3s; max-width: 400px; }
+        .toast.show { opacity: 1; transform: translateX(0); }
+        .toast-success { background: #28a745; }
+        .toast-error { background: #dc3545; }
+        .toast-info { background: #17a2b8; }
     </style>
     {% block head %}{% endblock %}
 </head>
 <body>
+    <div class="toast-container" id="toastContainer"></div>
+
     <nav class="container">
         <ul>
             <li><strong><a href="/">Valley</a></strong></li>
@@ -34,6 +43,7 @@
             <li><a href="/">Jobs</a></li>
             <li><a href="/stats">Stats</a></li>
             <li><a href="/setup">Setup</a></li>
+            <li id="navAuth"></li>
         </ul>
     </nav>
 
@@ -44,6 +54,127 @@
     <footer class="container">
         <small>Valley — Semantic Compression Service</small>
     </footer>
+
+    <script>
+    /**
+     * Valley shared auth helper.
+     * Provides valleyAuth object with methods for authenticated fetch,
+     * token management, and auth state checking.
+     */
+    const valleyAuth = (() => {
+        function getAccessToken() { return localStorage.getItem('valley_access_token'); }
+        function getRefreshToken() { return localStorage.getItem('valley_refresh_token'); }
+        function getApiKey() { return localStorage.getItem('valley_api_key'); }
+
+        function storeTokens(access, refresh) {
+            localStorage.setItem('valley_access_token', access);
+            localStorage.setItem('valley_refresh_token', refresh);
+        }
+
+        function clearAuth() {
+            localStorage.removeItem('valley_access_token');
+            localStorage.removeItem('valley_refresh_token');
+        }
+
+        function isLoggedIn() {
+            return !!(getAccessToken() || getApiKey());
+        }
+
+        function getAuthHeaders() {
+            const token = getAccessToken();
+            if (token) return { 'Authorization': 'Bearer ' + token };
+            const apiKey = getApiKey();
+            if (apiKey) return { 'X-API-Key': apiKey };
+            return {};
+        }
+
+        async function refreshAccessToken() {
+            const refresh = getRefreshToken();
+            if (!refresh) return false;
+            try {
+                const csrfResp = await fetch('/api/auth/csrf-token');
+                const csrfData = await csrfResp.json();
+                const resp = await fetch('/api/auth/refresh', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfData.csrf_token },
+                    body: JSON.stringify({ refresh_token: refresh }),
+                });
+                if (!resp.ok) return false;
+                const data = await resp.json();
+                storeTokens(data.access_token, data.refresh_token);
+                return true;
+            } catch { return false; }
+        }
+
+        /**
+         * Authenticated fetch with automatic token refresh on 401.
+         * Falls back to API key if no JWT tokens.
+         */
+        async function authFetch(url, options = {}) {
+            const headers = { ...getAuthHeaders(), ...(options.headers || {}) };
+            let resp = await fetch(url, { ...options, headers });
+
+            if (resp.status === 401 && getAccessToken()) {
+                const refreshed = await refreshAccessToken();
+                if (refreshed) {
+                    const retryHeaders = { ...getAuthHeaders(), ...(options.headers || {}) };
+                    resp = await fetch(url, { ...options, headers: retryHeaders });
+                } else {
+                    clearAuth();
+                    window.location.href = '/login';
+                    return resp;
+                }
+            }
+            return resp;
+        }
+
+        async function logout() {
+            const refresh = getRefreshToken();
+            if (refresh) {
+                try {
+                    await authFetch('/api/auth/logout', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ refresh_token: refresh }),
+                    });
+                } catch {}
+            }
+            clearAuth();
+            localStorage.removeItem('valley_api_key');
+            window.location.href = '/login';
+        }
+
+        return { getAccessToken, getRefreshToken, getApiKey, storeTokens, clearAuth, isLoggedIn, getAuthHeaders, refreshAccessToken, authFetch, logout };
+    })();
+
+    // Toast notification helper
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = 'toast toast-' + type;
+        toast.textContent = message;
+        container.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('show'));
+        setTimeout(() => {
+            toast.classList.remove('show');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+
+    // Update nav auth state
+    (function updateNav() {
+        const navAuth = document.getElementById('navAuth');
+        if (valleyAuth.isLoggedIn()) {
+            navAuth.innerHTML = '<a href="#" id="logoutLink">Logout</a>';
+            document.getElementById('logoutLink').addEventListener('click', (e) => {
+                e.preventDefault();
+                valleyAuth.logout();
+            });
+        } else {
+            navAuth.innerHTML = '<a href="/login">Login</a>';
+        }
+    })();
+    </script>
 
     {% block scripts %}{% endblock %}
 </body>

@@ -11,6 +11,7 @@
         <p>Drag & drop an image or video here, or click to browse</p>
         <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" hidden>
     </div>
+    <div id="fileInfo" hidden style="margin-top: 0.5rem; font-size: 0.9em; color: var(--pico-muted-color);"></div>
     <div class="grid" style="margin-top: 1rem;">
         <label>
             Quality Preset
@@ -48,14 +49,19 @@
 
 {% block scripts %}
 <script>
-const API_KEY = localStorage.getItem('valley_api_key') || '';
-const headers = API_KEY ? {'X-API-Key': API_KEY} : {};
-
 // Upload zone drag & drop
 const zone = document.getElementById('uploadZone');
 const fileInput = document.getElementById('fileInput');
 const uploadBtn = document.getElementById('uploadBtn');
+const fileInfo = document.getElementById('fileInfo');
 let selectedFile = null;
+
+function showFileInfo(file) {
+    const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+    const type = file.type || 'unknown';
+    fileInfo.innerHTML = `<strong>${file.name}</strong> &mdash; ${sizeMB} MB &mdash; ${type}`;
+    fileInfo.hidden = false;
+}
 
 zone.addEventListener('click', () => fileInput.click());
 zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
@@ -66,6 +72,7 @@ zone.addEventListener('drop', (e) => {
     if (e.dataTransfer.files.length) {
         selectedFile = e.dataTransfer.files[0];
         zone.innerHTML = `<p>Selected: <strong>${selectedFile.name}</strong> (${(selectedFile.size / 1024 / 1024).toFixed(1)} MB)</p>`;
+        showFileInfo(selectedFile);
         uploadBtn.disabled = false;
     }
 });
@@ -73,11 +80,12 @@ fileInput.addEventListener('change', () => {
     if (fileInput.files.length) {
         selectedFile = fileInput.files[0];
         zone.innerHTML = `<p>Selected: <strong>${selectedFile.name}</strong> (${(selectedFile.size / 1024 / 1024).toFixed(1)} MB)</p>`;
+        showFileInfo(selectedFile);
         uploadBtn.disabled = false;
     }
 });
 
-uploadBtn.addEventListener('click', async () => {
+uploadBtn.addEventListener('click', () => {
     if (!selectedFile) return;
     const form = new FormData();
     form.append('file', selectedFile);
@@ -91,35 +99,69 @@ uploadBtn.addEventListener('click', async () => {
     const progress = document.getElementById('uploadProgress');
     const status = document.getElementById('uploadStatus');
     progress.hidden = false;
+    progress.value = 0;
+    status.textContent = 'Uploading...';
 
     const csrfToken = document.getElementById('csrfToken').value;
+    const authHeaders = valleyAuth.getAuthHeaders();
 
-    try {
-        const resp = await fetch('/api/jobs/upload', {
-            method: 'POST',
-            headers: {...headers, 'X-CSRF-Token': csrfToken},
-            body: form,
-        });
-        const data = await resp.json();
-        if (resp.ok) {
-            status.textContent = `Job created: ${data.job_id}`;
-            progress.value = 100;
-            loadJobs();
-        } else {
-            status.textContent = `Error: ${data.detail || JSON.stringify(data)}`;
-        }
-    } catch (err) {
-        status.textContent = `Upload failed: ${err.message}`;
+    // Use XMLHttpRequest for upload progress tracking
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/jobs/upload');
+
+    // Set auth headers
+    for (const [key, value] of Object.entries(authHeaders)) {
+        xhr.setRequestHeader(key, value);
     }
-    uploadBtn.disabled = false;
+    xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+
+    xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 100);
+            progress.value = pct;
+            status.textContent = `Uploading... ${pct}%`;
+        }
+    });
+
+    xhr.addEventListener('load', () => {
+        try {
+            const data = JSON.parse(xhr.responseText);
+            if (xhr.status >= 200 && xhr.status < 300) {
+                status.textContent = '';
+                progress.value = 100;
+                showToast('Job created: ' + data.job_id, 'success');
+                loadJobs();
+            } else if (xhr.status === 401) {
+                // Try token refresh
+                valleyAuth.refreshAccessToken().then(ok => {
+                    if (!ok) window.location.href = '/login';
+                    else status.textContent = 'Please try uploading again.';
+                });
+            } else {
+                status.textContent = `Error: ${data.detail || JSON.stringify(data)}`;
+                showToast('Upload failed', 'error');
+            }
+        } catch {
+            status.textContent = 'Upload failed: invalid response';
+        }
+        uploadBtn.disabled = false;
+    });
+
+    xhr.addEventListener('error', () => {
+        status.textContent = 'Upload failed: network error';
+        showToast('Upload failed: network error', 'error');
+        uploadBtn.disabled = false;
+    });
+
+    xhr.send(form);
 });
 
 // Job list
 async function loadJobs() {
     try {
-        const resp = await fetch('/api/jobs?per_page=50', { headers });
+        const resp = await valleyAuth.authFetch('/api/jobs?per_page=50');
         if (!resp.ok) {
-            document.getElementById('jobList').innerHTML = '<p>Set API key in localStorage("valley_api_key") to view jobs</p>';
+            document.getElementById('jobList').innerHTML = '<p>Please <a href="/login">login</a> to view jobs.</p>';
             return;
         }
         const data = await resp.json();
