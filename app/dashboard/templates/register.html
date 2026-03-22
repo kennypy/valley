@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<div style="max-width: 480px; margin: 0 auto;">
+    <h1>Create Account</h1>
+    <article>
+        <form id="registerForm">
+            <label>
+                Email
+                <input type="email" id="regEmail" placeholder="you@example.com" required>
+            </label>
+            <label>
+                Password
+                <input type="password" id="regPassword" placeholder="Min 8 characters" minlength="8" required>
+            </label>
+            <label>
+                Confirm Password
+                <input type="password" id="regPasswordConfirm" placeholder="Confirm password" minlength="8" required>
+            </label>
+            <label>
+                Account Type
+                <select id="regAccountType">
+                    <option value="personal" selected>Personal</option>
+                    <option value="business">Business</option>
+                </select>
+            </label>
+            <div id="orgNameGroup" hidden>
+                <label>
+                    Organization Name
+                    <input type="text" id="regOrgName" placeholder="Your company name">
+                </label>
+            </div>
+            <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
+            <button type="submit" id="registerBtn">Create Account</button>
+            <p id="registerError" style="color: var(--pico-del-color);"></p>
+        </form>
+        <p>Already have an account? <a href="/login">Login</a></p>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Show/hide org name field based on account type
+document.getElementById('regAccountType').addEventListener('change', (e) => {
+    document.getElementById('orgNameGroup').hidden = e.target.value !== 'business';
+});
+
+document.getElementById('registerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('regEmail').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const confirm = document.getElementById('regPasswordConfirm').value;
+    const accountType = document.getElementById('regAccountType').value;
+    const orgName = document.getElementById('regOrgName').value.trim();
+    const errorEl = document.getElementById('registerError');
+    const btn = document.getElementById('registerBtn');
+    const csrfToken = document.getElementById('csrfToken').value;
+
+    errorEl.textContent = '';
+
+    if (password !== confirm) {
+        errorEl.textContent = 'Passwords do not match.';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+
+    const body = { email, password, account_type: accountType };
+    if (accountType === 'business' && orgName) {
+        body.organization_name = orgName;
+    }
+
+    try {
+        const resp = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify(body),
+        });
+        const data = await resp.json();
+
+        if (resp.ok) {
+            valleyAuth.storeTokens(data.tokens.access_token, data.tokens.refresh_token);
+            showToast('Account created successfully', 'success');
+            window.location.href = '/';
+        } else {
+            errorEl.textContent = data.detail || 'Registration failed';
+        }
+    } catch (err) {
+        errorEl.textContent = 'Network error: ' + err.message;
+    }
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+});
+</script>
+{% endblock %}

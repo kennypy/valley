@@ -2,24 +2,29 @@
 {% block title %}Setup{% endblock %}
 
 {% block content %}
-<h1>API Key Setup</h1>
+<h1>Account & API Key Setup</h1>
+
+<article id="authStatusSection">
+    <header><h3>Authentication Status</h3></header>
+    <p id="authStatus">Checking...</p>
+</article>
 
 <article id="currentKeySection">
-    <header><h3>Current API Key</h3></header>
+    <header><h3>API Key</h3></header>
     <p id="currentKeyStatus">Checking...</p>
     <button id="clearKeyBtn" class="secondary outline" hidden>Clear Stored Key</button>
 </article>
 
 <article>
     <header><h3>Enter Existing API Key</h3></header>
-    <p>If you already have an API key, paste it below:</p>
+    <p>If you have an API key, paste it below to use for API authentication:</p>
     <input type="text" id="existingKey" placeholder="valley_...">
     <button id="saveKeyBtn">Save API Key</button>
 </article>
 
 <article>
     <header><h3>Create New Account</h3></header>
-    <p>Create a new user account and API key. Requires a running database.</p>
+    <p>Create a new user account. You will be logged in automatically.</p>
     <label>
         Email
         <input type="email" id="newEmail" placeholder="you@example.com">
@@ -28,14 +33,38 @@
         Password
         <input type="password" id="newPassword" placeholder="Min 8 characters">
     </label>
-    <button id="createAccountBtn">Create Account & Key</button>
+    <label>
+        Account Type
+        <select id="newAccountType">
+            <option value="personal" selected>Personal</option>
+            <option value="business">Business</option>
+        </select>
+    </label>
+    <div id="newOrgGroup" hidden>
+        <label>
+            Organization Name
+            <input type="text" id="newOrgName" placeholder="Your company name">
+        </label>
+    </div>
+    <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
+    <button id="createAccountBtn">Create Account</button>
     <p id="createStatus"></p>
 </article>
 {% endblock %}
 
 {% block scripts %}
 <script>
-// Check current key
+// Auth status
+const authStatusEl = document.getElementById('authStatus');
+if (valleyAuth.getAccessToken()) {
+    authStatusEl.innerHTML = 'Logged in via JWT token. <a href="/login">Switch account</a>';
+} else if (valleyAuth.getApiKey()) {
+    authStatusEl.textContent = 'Authenticated via API key.';
+} else {
+    authStatusEl.innerHTML = 'Not logged in. <a href="/login">Login</a> or create an account below.';
+}
+
+// Check current API key
 const stored = localStorage.getItem('valley_api_key');
 const statusEl = document.getElementById('currentKeyStatus');
 const clearBtn = document.getElementById('clearKeyBtn');
@@ -44,13 +73,14 @@ if (stored) {
     statusEl.innerHTML = `Key stored: <code>${stored.substring(0, 12)}...</code>`;
     clearBtn.hidden = false;
 } else {
-    statusEl.textContent = 'No API key stored. Set one below to use the dashboard.';
+    statusEl.textContent = 'No API key stored.';
 }
 
 clearBtn.addEventListener('click', () => {
     localStorage.removeItem('valley_api_key');
     statusEl.textContent = 'Key cleared.';
     clearBtn.hidden = true;
+    showToast('API key cleared', 'info');
 });
 
 // Save existing key
@@ -60,20 +90,57 @@ document.getElementById('saveKeyBtn').addEventListener('click', () => {
     localStorage.setItem('valley_api_key', key);
     statusEl.innerHTML = `Key stored: <code>${key.substring(0, 12)}...</code>`;
     clearBtn.hidden = false;
+    showToast('API key saved', 'success');
 });
 
-// Create account (requires backend endpoint - for future use)
+// Show/hide org name field
+document.getElementById('newAccountType').addEventListener('change', (e) => {
+    document.getElementById('newOrgGroup').hidden = e.target.value !== 'business';
+});
+
+// Create account
 document.getElementById('createAccountBtn').addEventListener('click', async () => {
     const email = document.getElementById('newEmail').value.trim();
     const password = document.getElementById('newPassword').value;
+    const accountType = document.getElementById('newAccountType').value;
+    const orgName = document.getElementById('newOrgName').value.trim();
     const status = document.getElementById('createStatus');
+    const csrfToken = document.getElementById('csrfToken').value;
 
     if (!email || password.length < 8) {
         status.textContent = 'Email required, password must be at least 8 characters.';
         return;
     }
 
-    status.textContent = 'Note: Use the CLI tool to create accounts: python scripts/create_user.py --email ' + email + ' --password <password>';
+    status.textContent = 'Creating account...';
+
+    const body = { email, password, account_type: accountType };
+    if (accountType === 'business' && orgName) {
+        body.organization_name = orgName;
+    }
+
+    try {
+        const resp = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify(body),
+        });
+        const data = await resp.json();
+
+        if (resp.ok) {
+            valleyAuth.storeTokens(data.tokens.access_token, data.tokens.refresh_token);
+            showToast('Account created successfully', 'success');
+            authStatusEl.innerHTML = 'Logged in via JWT token. <a href="/login">Switch account</a>';
+            status.textContent = 'Account created! You are now logged in.';
+            status.style.color = 'var(--pico-ins-color)';
+        } else {
+            status.textContent = data.detail || 'Registration failed';
+            status.style.color = 'var(--pico-del-color)';
+        }
+    } catch (err) {
+        status.textContent = 'Network error: ' + err.message;
+        status.style.color = 'var(--pico-del-color)';
+    }
 });
 </script>
 {% endblock %}

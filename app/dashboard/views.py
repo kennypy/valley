@@ -27,6 +27,22 @@ async def job_detail(request: Request, job_id: str):
     )
 
 
+@dashboard_router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    """Login page."""
+    return templates.TemplateResponse(
+        request, "login.html", {"csrf_token": generate_csrf_token()}
+    )
+
+
+@dashboard_router.get("/register", response_class=HTMLResponse)
+async def register_page(request: Request):
+    """Registration page."""
+    return templates.TemplateResponse(
+        request, "register.html", {"csrf_token": generate_csrf_token()}
+    )
+
+
 @dashboard_router.get("/setup", response_class=HTMLResponse)
 async def setup_page(request: Request):
     """API key setup page."""

@@ -29,9 +29,6 @@
 
 {% block scripts %}
 <script>
-const API_KEY = localStorage.getItem('valley_api_key') || '';
-const headers = API_KEY ? {'X-API-Key': API_KEY} : {};
-
 function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -43,7 +40,7 @@ function formatBytes(bytes) {
 async function loadStats() {
     try {
         // Load summary
-        const summaryResp = await fetch('/api/stats/summary', { headers });
+        const summaryResp = await valleyAuth.authFetch('/api/stats/summary');
         if (!summaryResp.ok) return;
         const summary = await summaryResp.json();
 
@@ -54,7 +51,7 @@ async function loadStats() {
         document.getElementById('bytesSaved').textContent = formatBytes(summary.total_bytes_saved);
 
         // Load recent jobs for charts
-        const recentResp = await fetch('/api/stats/recent', { headers });
+        const recentResp = await valleyAuth.authFetch('/api/stats/recent');
         if (!recentResp.ok) return;
         const recent = await recentResp.json();
 
