@@ -71,6 +71,8 @@ class Job(Base):
     priority: Mapped[int] = mapped_column(Integer, default=5)
     semantic_priorities: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     task_guarantees: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    target_size_bytes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    target_compression_ratio: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     # Results (populated after completion)
     input_size_bytes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -79,6 +81,7 @@ class Job(Base):
     processing_time_sec: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     regions_detected: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    bcpra_metadata: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     progress_pct: Mapped[int] = mapped_column(Integer, default=0)
 
     # Celery tracking

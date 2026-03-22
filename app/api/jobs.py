@@ -42,6 +42,8 @@ async def upload_file(
     priority: int = Form(default=5),
     semantic_priorities: Optional[str] = Form(default=None),
     task_guarantees: Optional[str] = Form(default=None),
+    target_size_bytes: Optional[int] = Form(default=None),
+    target_compression_ratio: Optional[float] = Form(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     _csrf: None = Depends(require_csrf_token),
@@ -54,6 +56,14 @@ async def upload_file(
         raise HTTPException(400, "quality_preset must be one of: low, medium, high, max")
     if not 1 <= priority <= 10:
         raise HTTPException(400, "priority must be between 1 and 10")
+
+    # Validate BCPRA parameters
+    if target_size_bytes is not None and target_compression_ratio is not None:
+        raise HTTPException(400, "Specify only one of target_size_bytes or target_compression_ratio")
+    if target_size_bytes is not None and target_size_bytes < 1024:
+        raise HTTPException(400, "target_size_bytes must be at least 1024")
+    if target_compression_ratio is not None and target_compression_ratio <= 1.0:
+        raise HTTPException(400, "target_compression_ratio must be greater than 1.0")
 
     # Parse optional JSON params
     parsed_priorities = None
@@ -122,6 +132,8 @@ async def upload_file(
         priority=priority,
         semantic_priorities=parsed_priorities,
         task_guarantees=parsed_guarantees,
+        target_size_bytes=target_size_bytes,
+        target_compression_ratio=target_compression_ratio,
         input_size_bytes=file_size,
     )
     db.add(job)
@@ -156,6 +168,8 @@ async def upload_batch(
     priority: int = Form(default=5),
     semantic_priorities: Optional[str] = Form(default=None),
     task_guarantees: Optional[str] = Form(default=None),
+    target_size_bytes: Optional[int] = Form(default=None),
+    target_compression_ratio: Optional[float] = Form(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     _csrf: None = Depends(require_csrf_token),
@@ -173,6 +187,13 @@ async def upload_batch(
         raise HTTPException(400, "quality_preset must be one of: low, medium, high, max")
     if not 1 <= priority <= 10:
         raise HTTPException(400, "priority must be between 1 and 10")
+
+    if target_size_bytes is not None and target_compression_ratio is not None:
+        raise HTTPException(400, "Specify only one of target_size_bytes or target_compression_ratio")
+    if target_size_bytes is not None and target_size_bytes < 1024:
+        raise HTTPException(400, "target_size_bytes must be at least 1024")
+    if target_compression_ratio is not None and target_compression_ratio <= 1.0:
+        raise HTTPException(400, "target_compression_ratio must be greater than 1.0")
 
     parsed_priorities = None
     if semantic_priorities:
@@ -238,6 +259,8 @@ async def upload_batch(
             priority=priority,
             semantic_priorities=parsed_priorities,
             task_guarantees=parsed_guarantees,
+            target_size_bytes=target_size_bytes,
+            target_compression_ratio=target_compression_ratio,
             input_size_bytes=file_size,
         )
         db.add(job)
