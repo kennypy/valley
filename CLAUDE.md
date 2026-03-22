@@ -1,0 +1,114 @@
+# CLAUDE.md — Valley Project Instructions
+
+## Security Standards
+
+All code changes to this repository MUST comply with the following security standards. These are mandatory, not optional.
+
+### SSRF Prevention
+All outbound HTTP requests to user-provided URLs (e.g., webhooks) must:
+- Validate scheme is `http` or `https`
+- Resolve the hostname and reject private, loopback, link-local, and reserved IP addresses
+- Validate at both input time (creation) and request time (delivery) to defend against DNS rebinding
+- See `app/api/webhooks.py:validate_webhook_url()` for the reference implementation
+
+### No String-Interpolated JSON
+Always use `json.dumps()` to construct JSON responses. Never use f-strings, `str.format()`, or string concatenation to build JSON — this causes injection vulnerabilities.
+
+### Secret Management
+- Never use insecure default values for secrets in production
+- All secrets (SECRET_KEY, database passwords, S3 credentials, Redis passwords) must come from environment variables
+- Startup must fail with a clear error if critical secrets use default values outside `ENVIRONMENT=development`
+- Never commit secrets to version control, including in `.env` files, Dockerfiles, or test fixtures
+
+### CSRF Protection
+- CSRF tokens are required on all state-changing endpoints (POST, PUT, DELETE)
+- CSRF validation is skipped ONLY when the `X-API-Key` header is present (API clients are immune to CSRF)
+- Never rely on `Origin` or `Referer` header detection to decide whether to enforce CSRF — these headers can be stripped
+- See `app/csrf.py:require_csrf_token()` for the reference implementation
+
+### Content Security Policy & CORS
+- Never add `'unsafe-inline'` to `script-src` in the CSP header
+- `'unsafe-inline'` is acceptable for `style-src` only when necessary
+- Never use `data:` in `img-src`
+- CORS `allow_headers` must be an explicit allowlist (e.g., `["Content-Type", "X-API-Key", "X-CSRF-Token"]`), never `["*"]`
+- CORS `allow_methods` must list only the methods actually used
+
+### Rate Limiting
+- Rate limit bucket keys must use a hash of the full API key (`hashlib.sha256`), not a prefix or substring
+- This prevents cross-user rate limit bucket collisions
+- See `app/rate_limit.py:_get_rate_limit_key()` for the reference implementation
+
+### Memory Safety for File Uploads
+- File uploads must be read in chunks (e.g., 1MB) with early abort when the size limit is exceeded
+- Never call `await file.read()` to load an entire upload into memory before checking its size
+- See `app/api/jobs.py:upload_file()` for the reference implementation
+
+### SQL Injection Prevention
+- Always use SQLAlchemy ORM with parameterized queries
+- Never construct raw SQL with f-strings, `str.format()`, or string concatenation
+- If raw SQL is truly necessary, use `sqlalchemy.text()` with bound parameters
+
+### Authentication & Authorization
+- All API endpoints (except `/health` and `/metrics`) must require authentication via the `get_current_user` FastAPI dependency
+- All database queries for user data must filter by `user_id` to enforce tenant isolation — users must never be able to access another user's jobs, webhooks, or API keys
+- New endpoints must include `user: User = Depends(get_current_user)` and filter queries with `.where(..., Model.user_id == user.id)`
+
+### Password & API Key Hashing
+- Use `bcrypt` for all password and API key hashing (via `bcrypt.hashpw` / `bcrypt.checkpw`)
+- Never store plaintext passwords, API keys, or webhook secrets in the database
+- Use `secrets.token_urlsafe(32)` for API key generation — never use `random`, `uuid4`, or other non-cryptographic sources
+
+### Input Validation
+- Validate file MIME types using `python-magic` (libmagic header inspection), not file extensions
+- Sanitize uploaded filenames to strip path traversal characters (`\x00`, `/`, `\\`) and limit length
+- Enforce configurable limits for file size, image pixel count, and video duration/resolution
+- Validate JSON input structure with Pydantic schemas, not just `json.loads()`
+
+### Subprocess Safety
+- Always use list-based command construction for `subprocess.run()` and `subprocess.Popen()` — never use `shell=True`
+- Never interpolate user input directly into command arguments
+- Always set a `timeout` on subprocess calls
+
+### Security Headers
+All HTTP responses must include these headers (enforced via `SecurityHeadersMiddleware`):
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `X-XSS-Protection: 1; mode=block`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Content-Security-Policy` (see CSP rules above)
+
+### S3/Storage Encryption
+- All S3 uploads must include `ServerSideEncryption: AES256` in `ExtraArgs`
+- Presigned URLs must have bounded expiry times (configured via `PRESIGNED_URL_EXPIRY`)
+- Never generate presigned URLs without an expiry
+
+### Webhook Signatures
+- All webhook payloads must be signed with HMAC-SHA256 using the webhook's secret
+- Include the signature in the `X-Valley-Signature` header
+- Include the event type in the `X-Valley-Event` header
+
+### Error Handling
+- Never expose internal stack traces, file paths, or system details in API error responses
+- Truncate error messages before including them in responses (e.g., `str(e)[:200]`)
+- Use structured logging for internal error details, not HTTP response bodies
+
+### Docker Security
+- Containers must run as a non-root user (e.g., `valley`)
+- Do not expose unnecessary ports
+- Do not embed production secrets in Dockerfiles or docker-compose files
+- Use multi-stage builds to minimize image attack surface
+
+### Database Connections
+- Use `DB_SSLMODE=require` in production to encrypt database connections
+- Configure connection pool limits (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_RECYCLE`) to prevent resource exhaustion
+
+### Dependency Security
+- Run `pip-audit` in CI to catch known vulnerabilities
+- Keep dependencies pinned and regularly updated
+- Review new dependencies for security implications before adding them
+
+### Logging
+- Use structured JSON logging (see `app/logging_config.py`)
+- Never log secrets, API keys, passwords, or full credentials
+- Include request IDs (`X-Request-ID`) in log entries for audit trail correlation
+- Log security-relevant events (authentication failures, CSRF rejections, SSRF blocks)
