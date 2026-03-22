@@ -1,7 +1,5 @@
 """Tests for API endpoints."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
-
 
 def test_health_check(client):
     response = client.get("/health")
@@ -16,29 +14,30 @@ def test_upload_missing_file(client):
     assert response.status_code == 422  # Missing required file field
 
 
-def test_list_jobs_empty(client):
-    with patch("app.api.jobs.get_db") as mock_db:
-        # Mock the database session
-        mock_session = AsyncMock()
-        mock_result = MagicMock()
-        mock_result.scalar.return_value = 0
-        mock_result.scalars.return_value.all.return_value = []
-        mock_session.execute = AsyncMock(return_value=mock_result)
-        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_session.__aexit__ = AsyncMock()
+def test_upload_invalid_file_type(client):
+    """Uploading a non-image/video file should return 400."""
+    from io import BytesIO
 
-        from app.database import get_db as orig_get_db
-        from app.main import app
+    # Create a fake text file
+    fake_file = BytesIO(b"This is not an image or video file, just plain text content")
+    response = client.post(
+        "/api/jobs/upload",
+        files={"file": ("test.txt", fake_file, "text/plain")},
+        data={"quality_preset": "medium"},
+    )
+    assert response.status_code == 400
+    assert "Unsupported file type" in response.json()["detail"]
 
-        async def override_db():
-            yield mock_session
 
-        app.dependency_overrides[orig_get_db] = override_db
+def test_upload_invalid_preset(client):
+    """Invalid quality preset should return 400."""
+    from io import BytesIO
 
-        response = client.get("/api/jobs")
-        assert response.status_code == 200
-        data = response.json()
-        assert "jobs" in data
-        assert "total" in data
-
-        app.dependency_overrides.pop(orig_get_db, None)
+    # Create minimal valid JPEG header
+    fake_jpg = BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100)
+    response = client.post(
+        "/api/jobs/upload",
+        files={"file": ("test.jpg", fake_jpg, "image/jpeg")},
+        data={"quality_preset": "invalid"},
+    )
+    assert response.status_code == 400

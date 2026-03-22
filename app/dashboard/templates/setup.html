@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Setup{% endblock %}
+
+{% block content %}
+<h1>API Key Setup</h1>
+
+<article id="currentKeySection">
+    <header><h3>Current API Key</h3></header>
+    <p id="currentKeyStatus">Checking...</p>
+    <button id="clearKeyBtn" class="secondary outline" hidden>Clear Stored Key</button>
+</article>
+
+<article>
+    <header><h3>Enter Existing API Key</h3></header>
+    <p>If you already have an API key, paste it below:</p>
+    <input type="text" id="existingKey" placeholder="valley_...">
+    <button id="saveKeyBtn">Save API Key</button>
+</article>
+
+<article>
+    <header><h3>Create New Account</h3></header>
+    <p>Create a new user account and API key. Requires a running database.</p>
+    <label>
+        Email
+        <input type="email" id="newEmail" placeholder="you@example.com">
+    </label>
+    <label>
+        Password
+        <input type="password" id="newPassword" placeholder="Min 8 characters">
+    </label>
+    <button id="createAccountBtn">Create Account & Key</button>
+    <p id="createStatus"></p>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Check current key
+const stored = localStorage.getItem('valley_api_key');
+const statusEl = document.getElementById('currentKeyStatus');
+const clearBtn = document.getElementById('clearKeyBtn');
+
+if (stored) {
+    statusEl.innerHTML = `Key stored: <code>${stored.substring(0, 12)}...</code>`;
+    clearBtn.hidden = false;
+} else {
+    statusEl.textContent = 'No API key stored. Set one below to use the dashboard.';
+}
+
+clearBtn.addEventListener('click', () => {
+    localStorage.removeItem('valley_api_key');
+    statusEl.textContent = 'Key cleared.';
+    clearBtn.hidden = true;
+});
+
+// Save existing key
+document.getElementById('saveKeyBtn').addEventListener('click', () => {
+    const key = document.getElementById('existingKey').value.trim();
+    if (!key) return;
+    localStorage.setItem('valley_api_key', key);
+    statusEl.innerHTML = `Key stored: <code>${key.substring(0, 12)}...</code>`;
+    clearBtn.hidden = false;
+});
+
+// Create account (requires backend endpoint - for future use)
+document.getElementById('createAccountBtn').addEventListener('click', async () => {
+    const email = document.getElementById('newEmail').value.trim();
+    const password = document.getElementById('newPassword').value;
+    const status = document.getElementById('createStatus');
+
+    if (!email || password.length < 8) {
+        status.textContent = 'Email required, password must be at least 8 characters.';
+        return;
+    }
+
+    status.textContent = 'Note: Use the CLI tool to create accounts: python scripts/create_user.py --email ' + email + ' --password <password>';
+});
+</script>
+{% endblock %}

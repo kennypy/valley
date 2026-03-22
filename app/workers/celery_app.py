@@ -1,4 +1,5 @@
 from celery import Celery
+from celery.schedules import crontab
 
 from app.config import settings
 
@@ -16,6 +17,13 @@ celery_app.config_from_object(
         "task_acks_late": True,
         "worker_prefetch_multiplier": 1,
         "worker_hijack_root_logger": False,
+        # Beat schedule for periodic tasks
+        "beat_schedule": {
+            "cleanup-expired-jobs": {
+                "task": "app.workers.tasks.cleanup_expired_jobs",
+                "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
+            },
+        },
     }
 )
 

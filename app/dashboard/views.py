@@ -23,6 +23,12 @@ async def job_detail(request: Request, job_id: str):
     )
 
 
+@dashboard_router.get("/setup", response_class=HTMLResponse)
+async def setup_page(request: Request):
+    """API key setup page."""
+    return templates.TemplateResponse("setup.html", {"request": request})
+
+
 @dashboard_router.get("/stats", response_class=HTMLResponse)
 async def stats_page(request: Request):
     """Compression statistics dashboard."""

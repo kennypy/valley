@@ -93,12 +93,35 @@ async function loadJob() {
             document.getElementById('regionsContent').innerHTML = regionsHtml;
         }
 
+        // Load image previews for completed image jobs
+        if (job.status === 'completed' && job.media_type === 'image') {
+            loadPreview();
+        }
+
         // Keep polling if not in terminal state
         if (job.status === 'pending' || job.status === 'processing') {
             setTimeout(loadJob, 2000);
         }
     } catch (err) {
         document.getElementById('jobDetail').innerHTML = `<p>Error: ${err.message}</p>`;
+    }
+}
+
+async function loadPreview() {
+    try {
+        const resp = await fetch(`/api/jobs/${jobId}/preview`, { headers });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const section = document.getElementById('previewSection');
+        section.hidden = false;
+        if (data.original_url) {
+            document.getElementById('originalPreview').src = data.original_url;
+        }
+        if (data.compressed_url) {
+            document.getElementById('compressedPreview').src = data.compressed_url;
+        }
+    } catch (err) {
+        console.error('Failed to load preview:', err);
     }
 }
 
