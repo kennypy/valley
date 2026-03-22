@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     S3_BUCKET: str = "valley-media"
 
     # App
+    ENVIRONMENT: str = "production"
     MAX_UPLOAD_SIZE_MB: int = 500
     SECRET_KEY: str = _INSECURE_SECRET
     JOB_RETENTION_DAYS: int = 30
@@ -54,6 +55,12 @@ class Settings(BaseSettings):
 settings = Settings()
 
 if settings.SECRET_KEY == _INSECURE_SECRET:
+    if settings.ENVIRONMENT != "development":
+        raise RuntimeError(
+            "SECRET_KEY is set to the insecure default. "
+            "Set the SECRET_KEY environment variable before deploying to production, "
+            "or set ENVIRONMENT=development to suppress this error."
+        )
     warnings.warn(
         "SECRET_KEY is set to the insecure default. "
         "Set the SECRET_KEY environment variable before deploying to production.",

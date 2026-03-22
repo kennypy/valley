@@ -30,16 +30,14 @@ async def require_csrf_token(
 ) -> None:
     """FastAPI dependency that validates CSRF token on state-changing requests.
 
-    Only enforced when the request appears to come from a browser (has Referer
-    or Origin header matching our host), since API key-authenticated requests
-    from external clients don't need CSRF protection.
+    Skips CSRF validation for programmatic API clients that authenticate via
+    X-API-Key header, since those requests are not vulnerable to CSRF.
+    All other requests (including browser requests that omit Origin/Referer)
+    must provide a valid CSRF token.
     """
-    origin = request.headers.get("origin", "")
-    referer = request.headers.get("referer", "")
-
-    # Only enforce CSRF for browser-originated requests
-    is_browser_request = bool(origin or referer)
-    if not is_browser_request:
+    # API key-authenticated requests are immune to CSRF — the browser
+    # cannot set custom headers in cross-origin form submissions.
+    if request.headers.get("X-API-Key"):
         return
 
     if not x_csrf_token:

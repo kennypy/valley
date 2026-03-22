@@ -6,11 +6,13 @@ from app.config import settings
 
 
 def _get_rate_limit_key(request: Request) -> str:
-    """Use API key prefix as rate limit key (per-key bucket), fall back to IP."""
+    """Use a hash of the full API key as rate limit key (per-key bucket), fall back to IP."""
+    import hashlib
+
     api_key = request.headers.get("X-API-Key", "")
     if api_key and len(api_key) > 15:
-        # Use the key prefix (chars 7:15) as the rate limit bucket
-        return f"apikey:{api_key[7:15]}"
+        key_hash = hashlib.sha256(api_key.encode()).hexdigest()[:16]
+        return f"apikey:{key_hash}"
     return get_remote_address(request)
 
 

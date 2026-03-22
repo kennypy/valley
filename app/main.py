@@ -21,9 +21,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "script-src 'self' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            "img-src 'self' data: blob:; "
+            "img-src 'self' blob:; "
             "connect-src 'self'"
         )
         return response
@@ -113,7 +113,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.ALLOWED_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["*"],
+        allow_headers=["Content-Type", "X-API-Key", "X-CSRF-Token"],
     )
 
     # Prometheus metrics
@@ -148,8 +148,10 @@ def create_app() -> FastAPI:
                 media_type="application/json",
             )
         except Exception as e:
+            import json as _json
+
             return Response(
-                content=f'{{"status": "unhealthy", "detail": "{str(e)[:200]}"}}',
+                content=_json.dumps({"status": "unhealthy", "detail": str(e)[:200]}),
                 status_code=503,
                 media_type="application/json",
             )

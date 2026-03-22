@@ -1,9 +1,13 @@
 import asyncio
+import os
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+
+# Allow insecure default SECRET_KEY in tests
+os.environ.setdefault("ENVIRONMENT", "development")
 
 from app.models import User
 
@@ -34,10 +38,12 @@ def client(mock_user):
         limiter.enabled = False
 
         from app.api.auth import get_current_user
+        from app.csrf import require_csrf_token
         from app.main import create_app
 
         app = create_app()
         app.dependency_overrides[get_current_user] = lambda: mock_user
+        app.dependency_overrides[require_csrf_token] = lambda: None
 
         with TestClient(app) as c:
             yield c

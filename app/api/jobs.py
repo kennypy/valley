@@ -83,13 +83,20 @@ async def upload_file(
             f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
         )
 
-    # Check file size (read rest of file)
+    # Check file size by reading in chunks (avoids loading entire file into memory)
     await file.seek(0)
-    content = await file.read()
-    file_size = len(content)
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    if file_size > max_bytes:
-        raise HTTPException(400, f"File too large. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+    file_size = 0
+    chunks = []
+    while True:
+        chunk = await file.read(1024 * 1024)  # 1MB chunks
+        if not chunk:
+            break
+        file_size += len(chunk)
+        if file_size > max_bytes:
+            raise HTTPException(400, f"File too large. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+        chunks.append(chunk)
+    content = b"".join(chunks)
 
     # Determine media type
     media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
@@ -198,11 +205,18 @@ async def upload_batch(
             )
 
         await file.seek(0)
-        content = await file.read()
-        file_size = len(content)
         max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-        if file_size > max_bytes:
-            raise HTTPException(400, f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+        file_size = 0
+        chunks = []
+        while True:
+            chunk = await file.read(1024 * 1024)  # 1MB chunks
+            if not chunk:
+                break
+            file_size += len(chunk)
+            if file_size > max_bytes:
+                raise HTTPException(400, f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+            chunks.append(chunk)
+        content = b"".join(chunks)
 
         media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
         safe_filename = _sanitize_filename(file.filename or "upload")
