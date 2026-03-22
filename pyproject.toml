@@ -24,6 +24,7 @@ dependencies = [
     "numpy>=1.26",
     "prometheus-client>=0.20",
     "PyJWT>=2.8",
+    "cryptography>=41.0",
 ]
 
 [project.optional-dependencies]
