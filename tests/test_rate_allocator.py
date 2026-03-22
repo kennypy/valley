@@ -12,7 +12,6 @@ from app.compression.rate_allocator import (
     _compute_ssim_distortion,
     _interpolate_rd,
     _jpeg_probe,
-    _optimal_quality_for_lambda,
     allocate_quality_budget,
     build_bcpra_quality_map,
     probe_region_rd,
