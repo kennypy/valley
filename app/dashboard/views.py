@@ -4,6 +4,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.csrf import generate_csrf_token
+
 dashboard_router = APIRouter(tags=["dashboard"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -12,7 +14,9 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 @dashboard_router.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     """Job list and upload form."""
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(
+        "index.html", {"request": request, "csrf_token": generate_csrf_token()}
+    )
 
 
 @dashboard_router.get("/jobs/{job_id}", response_class=HTMLResponse)
@@ -20,6 +24,14 @@ async def job_detail(request: Request, job_id: str):
     """Single job detail page."""
     return templates.TemplateResponse(
         "job_detail.html", {"request": request, "job_id": job_id}
+    )
+
+
+@dashboard_router.get("/setup", response_class=HTMLResponse)
+async def setup_page(request: Request):
+    """API key setup page."""
+    return templates.TemplateResponse(
+        "setup.html", {"request": request, "csrf_token": generate_csrf_token()}
     )
 
 

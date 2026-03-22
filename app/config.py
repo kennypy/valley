@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     DATABASE_URL_SYNC: str = "postgresql+psycopg2://valley:valley@localhost:5432/valley"
 
     # Redis
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str = "redis://:valley@localhost:6379/0"
 
     # S3 / MinIO
     S3_ENDPOINT_URL: str = "http://localhost:9000"

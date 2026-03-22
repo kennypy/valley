@@ -3,13 +3,14 @@ import uuid
 from typing import Optional
 
 import magic
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
 from app.config import settings
 from app.database import get_db
+from app.rate_limit import limiter
 from app.models import Job, User
 from app.schemas import JobCreateResponse, JobListResponse, JobResponse, JobUploadParams
 from app.storage import delete_file_async, generate_presigned_url, upload_fileobj
@@ -31,7 +32,9 @@ def _sanitize_filename(filename: str) -> str:
 
 
 @router.post("/upload", response_model=JobCreateResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.RATE_LIMIT_UPLOAD)
 async def upload_file(
+    request: Request,
     file: UploadFile = File(...),
     quality_preset: str = Form(default="medium"),
     use_ai_compression: bool = Form(default=True),
@@ -132,7 +135,9 @@ async def upload_file(
 
 
 @router.get("/{job_id}", response_model=JobResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def get_job(
+    request: Request,
     job_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -146,7 +151,9 @@ async def get_job(
 
 
 @router.get("/{job_id}/download")
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def download_job(
+    request: Request,
     job_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -163,8 +170,30 @@ async def download_job(
     return {"download_url": url}
 
 
+@router.get("/{job_id}/preview")
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def preview_job(
+    request: Request,
+    job_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get presigned URLs for both original and compressed files (image preview)."""
+    result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(404, "Job not found")
+
+    preview = {"original_url": generate_presigned_url(job.original_s3_key)}
+    if job.compressed_s3_key:
+        preview["compressed_url"] = generate_presigned_url(job.compressed_s3_key)
+    return preview
+
+
 @router.get("", response_model=JobListResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def list_jobs(
+    request: Request,
     page: int = 1,
     per_page: int = 20,
     status_filter: Optional[str] = None,
@@ -194,7 +223,9 @@ async def list_jobs(
 
 
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def delete_job(
+    request: Request,
     job_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

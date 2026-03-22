@@ -26,6 +26,9 @@ Cloud service for semantic compression of images and video. Valley analyzes medi
 # Copy environment config
 cp .env.example .env
 
+# Create a user and API key
+python scripts/create_user.py --email admin@valley.local --password valleyadmin --admin
+
 # Start all services
 docker compose up --build
 
@@ -34,11 +37,38 @@ docker compose up --build
 # MinIO console at http://localhost:9001
 ```
 
+## Dashboard
+
+| Route | Description |
+|-------|-------------|
+| `/` | Job list with drag-and-drop upload form |
+| `/jobs/{id}` | Job detail with before/after image preview |
+| `/stats` | Compression statistics with Chart.js charts |
+| `/setup` | API key management (store/clear key in browser) |
+
+## API Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/jobs/upload` | Upload file for compression (rate limited: 10/min) |
+| GET | `/api/jobs/{id}` | Get job status |
+| GET | `/api/jobs/{id}/download` | Get presigned download URL |
+| GET | `/api/jobs/{id}/preview` | Get presigned URLs for original + compressed |
+| GET | `/api/jobs` | List jobs (paginated) |
+| DELETE | `/api/jobs/{id}` | Delete job + S3 objects |
+| GET | `/api/stats/summary` | Aggregate stats |
+| GET | `/api/stats/recent` | Recent completed jobs |
+| GET | `/health` | Health check |
+
+All API endpoints require `X-API-Key` header and are rate limited (default: 100/min).
+
 ## API Usage
 
 ```bash
-# Create a user and API key (use the setup script or API)
-# Then upload a file:
+# Create a user and API key
+python scripts/create_user.py --email you@example.com --password yourpassword
+
+# Upload a file
 curl -X POST http://localhost:8000/api/jobs/upload \
   -H "X-API-Key: valley_your_key_here" \
   -F "file=@photo.jpg" \
@@ -53,29 +83,27 @@ curl http://localhost:8000/api/jobs/{job_id} -H "X-API-Key: valley_your_key_here
 curl http://localhost:8000/api/jobs/{job_id}/download -H "X-API-Key: valley_your_key_here"
 ```
 
-## API Endpoints
+## Scripts
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/jobs/upload` | Upload file for compression |
-| GET | `/api/jobs/{id}` | Get job status |
-| GET | `/api/jobs/{id}/download` | Get presigned download URL |
-| GET | `/api/jobs` | List jobs (paginated) |
-| DELETE | `/api/jobs/{id}` | Delete job |
-| GET | `/api/stats/summary` | Aggregate stats |
-| GET | `/api/stats/recent` | Recent completed jobs |
-| GET | `/health` | Health check |
+| Script | Description |
+|--------|-------------|
+| `scripts/create_user.py` | Create user + API key (`--email`, `--password`, `--admin`) |
+| `scripts/seed_test_data.py` | Seed DB with sample admin user and demo jobs |
+| `scripts/cleanup_expired_jobs.py` | Delete jobs older than retention period (`--dry-run` supported) |
 
 ## Security
 
 - AES-256 encryption at rest (MinIO SSE-S3)
-- TLS 1.3 in transit (via reverse proxy in production)
+- TLS 1.3 in transit (nginx reverse proxy config in `nginx/`)
 - API key authentication with bcrypt hashing
-- Per-key rate limiting
+- Per-endpoint rate limiting via slowapi (Redis-backed)
+- CSRF tokens for dashboard forms (itsdangerous)
 - MIME type validation via libmagic (not file extensions)
 - Filename sanitization, no shell injection vectors
 - Non-root Docker containers
-- Security headers (CSP, X-Frame-Options, HSTS)
+- Security headers (CSP, X-Frame-Options, HSTS, X-Content-Type-Options)
+- Request ID middleware for log correlation
+- Structured JSON logging
 
 ## Development
 
@@ -83,9 +111,22 @@ curl http://localhost:8000/api/jobs/{job_id}/download -H "X-API-Key: valley_your
 # Install dev dependencies
 pip install -e ".[dev]"
 
-# Run tests
-pytest tests/
+# Run all tests (44 tests)
+pytest tests/ -v
+
+# Run without integration tests
+pytest tests/ -m "not integration" -v
 
 # Lint
 ruff check .
+
+# Audit dependencies for vulnerabilities
+pip-audit
 ```
+
+## CI
+
+GitHub Actions workflow (`.github/workflows/ci.yml`) runs on push/PR to main:
+- `ruff check` — linting
+- `pytest` — full test suite
+- `pip-audit` — dependency vulnerability scanning

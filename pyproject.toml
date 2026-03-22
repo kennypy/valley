@@ -21,6 +21,7 @@ dependencies = [
     "slowapi>=0.1.9",
     "bcrypt>=4.1",
     "itsdangerous>=2.1",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
@@ -29,7 +30,6 @@ worker = [
     "torchvision>=0.17",
     "compressai>=1.2.8",
     "ultralytics>=8.3",
-    "numpy>=1.26",
     "opencv-python-headless>=4.9",
 ]
 dev = [
@@ -40,9 +40,12 @@ dev = [
     "pip-audit>=2.7",
 ]
 
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [build-system]
 requires = ["setuptools>=68.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [tool.ruff]
 line-length = 100
@@ -51,3 +54,4 @@ target-version = "py311"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = ["integration: end-to-end integration tests"]

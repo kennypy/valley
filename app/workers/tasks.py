@@ -101,8 +101,9 @@ def compress_media(self, job_id: str):
         session.commit()
 
         logger.info(
-            f"Job {job_id} completed: {input_size} -> {output_size} bytes "
-            f"(ratio: {ratio:.2f}x, time: {elapsed:.1f}s)"
+            f"Job completed: {input_size} -> {output_size} bytes "
+            f"(ratio: {ratio:.2f}x, time: {elapsed:.1f}s)",
+            extra={"job_id": job_id},
         )
 
     except Exception as exc:
@@ -172,3 +173,41 @@ def _compress_video(
         progress_callback=progress_callback,
     )
     return result
+
+
+@celery_app.task(name="app.workers.tasks.cleanup_expired_jobs")
+def cleanup_expired_jobs():
+    """Periodic task: delete jobs older than JOB_RETENTION_DAYS."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.config import settings
+    from app.models import Job
+    from app.storage import delete_file
+
+    session = _get_db_session()
+    try:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=settings.JOB_RETENTION_DAYS)
+        expired = session.query(Job).filter(Job.created_at < cutoff).all()
+
+        if not expired:
+            logger.info("No expired jobs to clean up")
+            return
+
+        deleted = 0
+        for job in expired:
+            for s3_key in [job.original_s3_key, job.compressed_s3_key]:
+                if s3_key:
+                    try:
+                        delete_file(s3_key)
+                    except Exception as e:
+                        logger.warning(f"Failed to delete S3 key {s3_key}: {e}")
+            session.delete(job)
+            deleted += 1
+
+        session.commit()
+        logger.info(f"Cleaned up {deleted} expired jobs")
+    except Exception as e:
+        session.rollback()
+        logger.exception(f"Cleanup failed: {e}")
+    finally:
+        session.close()

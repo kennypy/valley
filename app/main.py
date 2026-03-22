@@ -1,11 +1,15 @@
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings
+from app.rate_limit import limiter
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -25,6 +29,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class RequestIdMiddleware(BaseHTTPMiddleware):
+    """Add a unique request ID to each request for structured logging."""
+
+    async def dispatch(self, request: Request, call_next):
+        request_id = str(uuid.uuid4())[:8]
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: ensure S3 bucket exists
@@ -35,12 +50,24 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    # Initialize structured logging
+    from app.logging_config import configure_logging
+
+    configure_logging()
+
     app = FastAPI(
         title="Valley",
         description="Semantic compression service for images and video",
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    # Rate limiting
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+    # Request ID
+    app.add_middleware(RequestIdMiddleware)
 
     # Security headers
     app.add_middleware(SecurityHeadersMiddleware)
