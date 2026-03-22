@@ -2,6 +2,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from starlette.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -96,6 +97,27 @@ def create_app() -> FastAPI:
     @app.get("/health")
     async def health_check():
         return {"status": "ok", "service": "valley"}
+
+    @app.get("/health/worker")
+    async def worker_health():
+        """Check if Celery workers are responsive."""
+        try:
+            from app.workers.celery_app import celery_app
+
+            result = celery_app.control.ping(timeout=2)
+            if result:
+                return {"status": "ok", "workers": len(result)}
+            return Response(
+                content='{"status": "unhealthy", "detail": "No workers responded"}',
+                status_code=503,
+                media_type="application/json",
+            )
+        except Exception as e:
+            return Response(
+                content=f'{{"status": "unhealthy", "detail": "{str(e)[:200]}"}}',
+                status_code=503,
+                media_type="application/json",
+            )
 
     return app
 

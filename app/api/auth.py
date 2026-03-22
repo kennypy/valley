@@ -2,7 +2,7 @@ import secrets
 import uuid
 
 import bcrypt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +40,7 @@ def generate_api_key() -> str:
 
 
 async def get_current_user(
+    request: Request,
     x_api_key: str = Header(..., alias="X-API-Key"),
     db: AsyncSession = Depends(get_db),
 ) -> User:
@@ -62,6 +63,7 @@ async def get_current_user(
 
         for ak in candidates:
             if verify_api_key(x_api_key, ak.key_hash):
+                request.state.api_key_rate_limit = ak.rate_limit_per_min
                 user_result = await db.execute(select(User).where(User.id == ak.user_id))
                 user = user_result.scalar_one_or_none()
                 if user:
@@ -78,6 +80,7 @@ async def get_current_user(
 
     for ak in legacy_keys:
         if verify_api_key(x_api_key, ak.key_hash):
+            request.state.api_key_rate_limit = ak.rate_limit_per_min
             user_result = await db.execute(select(User).where(User.id == ak.user_id))
             user = user_result.scalar_one_or_none()
             if user:

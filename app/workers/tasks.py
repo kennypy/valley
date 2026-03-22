@@ -223,8 +223,21 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
         response.raise_for_status()
         logger.info(f"Webhook delivered: {event_type} for job {job_id} to {wh.url}")
 
+        try:
+            from app.metrics import WEBHOOK_DELIVERIES
+
+            WEBHOOK_DELIVERIES.labels(status="success").inc()
+        except Exception:
+            pass
+
     except Exception as exc:
         logger.warning(f"Webhook delivery failed for {webhook_id}: {exc}")
+        try:
+            from app.metrics import WEBHOOK_DELIVERIES
+
+            WEBHOOK_DELIVERIES.labels(status="failure").inc()
+        except Exception:
+            pass
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=5 * (2**self.request.retries))
     finally:
@@ -280,6 +293,24 @@ def deliver_webhook_test(self, webhook_id: str):
         logger.warning(f"Test webhook delivery failed for {webhook_id}: {exc}")
     finally:
         session.close()
+
+
+@celery_app.task(name="app.workers.tasks.report_queue_depth")
+def report_queue_depth():
+    """Periodic task: report Celery queue depth to Prometheus."""
+    try:
+        import redis as redis_lib
+
+        from app.config import settings
+        from app.metrics import CELERY_QUEUE_DEPTH
+
+        r = redis_lib.from_url(settings.REDIS_URL)
+        depth = r.llen("compression") or 0
+        CELERY_QUEUE_DEPTH.labels(queue="compression").set(depth)
+        return {"queue": "compression", "depth": depth}
+    except Exception:
+        logger.debug("Failed to report queue depth", exc_info=True)
+        return {"error": "failed"}
 
 
 def _get_output_extension(media_type: str, original_filename: str) -> str:

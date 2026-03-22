@@ -26,6 +26,10 @@ celery_app.config_from_object(
                 "task": "app.workers.tasks.cleanup_expired_jobs",
                 "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
             },
+            "report-queue-depth": {
+                "task": "app.workers.tasks.report_queue_depth",
+                "schedule": 30.0,  # Every 30 seconds
+            },
         },
     }
 )

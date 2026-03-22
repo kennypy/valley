@@ -11,9 +11,9 @@ from app.api.auth import get_current_user
 from app.config import settings
 from app.csrf import require_csrf_token
 from app.database import get_db
-from app.rate_limit import limiter
-from app.models import Job, User
-from app.schemas import BatchUploadResponse, JobCreateResponse, JobListResponse, JobResponse
+from app.rate_limit import dynamic_rate_limit, limiter
+from app.models import Job, User, Webhook
+from app.schemas import BatchDeleteRequest, BatchDeleteResponse, BatchUploadResponse, JobCreateResponse, JobListResponse, JobResponse
 from app.storage import delete_file_async, generate_presigned_url, upload_fileobj
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -33,7 +33,7 @@ def _sanitize_filename(filename: str) -> str:
 
 
 @router.post("/upload", response_model=JobCreateResponse, status_code=status.HTTP_201_CREATED)
-@limiter.limit(settings.RATE_LIMIT_UPLOAD)
+@limiter.limit(dynamic_rate_limit)
 async def upload_file(
     request: Request,
     file: UploadFile = File(...),
@@ -140,7 +140,7 @@ MAX_BATCH_FILES = 10
 
 
 @router.post("/upload/batch", response_model=BatchUploadResponse, status_code=status.HTTP_201_CREATED)
-@limiter.limit(settings.RATE_LIMIT_UPLOAD)
+@limiter.limit(dynamic_rate_limit)
 async def upload_batch(
     request: Request,
     files: list[UploadFile] = File(...),
@@ -391,6 +391,26 @@ async def cancel_job(
     job.status = "cancelled"
     await db.commit()
     await db.refresh(job)
+
+    # Dispatch job.cancelled webhooks
+    try:
+        from app.workers.celery_app import celery_app as _celery
+
+        wh_result = await db.execute(
+            select(Webhook).where(
+                Webhook.user_id == user.id,
+                Webhook.is_active.is_(True),
+            )
+        )
+        for wh in wh_result.scalars().all():
+            if "job.cancelled" in (wh.events or []):
+                _celery.send_task(
+                    "app.workers.tasks.deliver_webhook",
+                    args=[str(wh.id), str(job_id), "job.cancelled"],
+                )
+    except Exception:
+        pass  # Webhook dispatch is best-effort
+
     return job
 
 
@@ -423,3 +443,50 @@ async def delete_job(
 
     await db.delete(job)
     await db.commit()
+
+
+MAX_BATCH_DELETE = 50
+
+
+@router.post("/batch-delete", response_model=BatchDeleteResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def batch_delete_jobs(
+    request: Request,
+    body: BatchDeleteRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
+):
+    """Delete multiple jobs and their S3 objects in a single request."""
+    if len(body.job_ids) > MAX_BATCH_DELETE:
+        raise HTTPException(400, f"Maximum {MAX_BATCH_DELETE} jobs per batch delete")
+    if len(body.job_ids) == 0:
+        raise HTTPException(400, "At least one job ID is required")
+
+    deleted = 0
+    not_found = 0
+
+    for job_id in body.job_ids:
+        result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
+        job = result.scalar_one_or_none()
+        if not job:
+            not_found += 1
+            continue
+
+        # Cancel if still running
+        if job.status in ("pending", "processing") and job.celery_task_id:
+            from app.workers.celery_app import celery_app
+
+            celery_app.control.revoke(job.celery_task_id, terminate=True, signal="SIGTERM")
+
+        # Delete S3 objects
+        if job.original_s3_key:
+            await delete_file_async(job.original_s3_key)
+        if job.compressed_s3_key:
+            await delete_file_async(job.compressed_s3_key)
+
+        await db.delete(job)
+        deleted += 1
+
+    await db.commit()
+    return BatchDeleteResponse(deleted=deleted, not_found=not_found)
