@@ -31,6 +31,8 @@ def _update_job(session, job_id: str, **kwargs):
     name="app.workers.tasks.compress_media",
     max_retries=2,
     acks_late=True,
+    time_limit=3600,
+    soft_time_limit=3300,
 )
 def compress_media(self, job_id: str):
     """

@@ -236,3 +236,185 @@ def test_cancel_job_without_celery_task_id(client):
     assert response.status_code == 200
     assert mock_job.status == "cancelled"
     mock_celery.control.revoke.assert_not_called()
+
+
+# --- Batch delete endpoint tests ---
+
+
+@patch("app.api.jobs.delete_file_async", new_callable=AsyncMock)
+def test_batch_delete_success(mock_s3_delete, client):
+    """Batch delete with valid job IDs returns correct counts."""
+    job_id1 = uuid.uuid4()
+    job_id2 = uuid.uuid4()
+
+    mock_job1 = MagicMock()
+    mock_job1.status = "completed"
+    mock_job1.celery_task_id = None
+    mock_job1.original_s3_key = "originals/1/test.jpg"
+    mock_job1.compressed_s3_key = "compressed/1/test.webp"
+
+    mock_job2 = MagicMock()
+    mock_job2.status = "completed"
+    mock_job2.celery_task_id = None
+    mock_job2.original_s3_key = "originals/2/test.jpg"
+    mock_job2.compressed_s3_key = None
+
+    call_count = 0
+
+    async def mock_execute(query):
+        nonlocal call_count
+        call_count += 1
+        result = MagicMock()
+        if call_count == 1:
+            result.scalar_one_or_none.return_value = mock_job1
+        elif call_count == 2:
+            result.scalar_one_or_none.return_value = mock_job2
+        return result
+
+    mock_db = AsyncMock()
+    mock_db.execute = mock_execute
+
+    from app.database import get_db
+
+    app = client.app
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    response = client.post(
+        "/api/jobs/batch-delete",
+        json={"job_ids": [str(job_id1), str(job_id2)]},
+    )
+    del app.dependency_overrides[get_db]
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["deleted"] == 2
+    assert data["not_found"] == 0
+
+
+@patch("app.api.jobs.delete_file_async", new_callable=AsyncMock)
+def test_batch_delete_partial_not_found(mock_s3_delete, client):
+    """Batch delete with mix of found and not-found IDs."""
+    job_id1 = uuid.uuid4()
+    job_id2 = uuid.uuid4()
+    job_id3 = uuid.uuid4()
+
+    mock_job = MagicMock()
+    mock_job.status = "completed"
+    mock_job.celery_task_id = None
+    mock_job.original_s3_key = "originals/1/test.jpg"
+    mock_job.compressed_s3_key = None
+
+    call_count = 0
+
+    async def mock_execute(query):
+        nonlocal call_count
+        call_count += 1
+        result = MagicMock()
+        if call_count == 1:
+            result.scalar_one_or_none.return_value = mock_job
+        else:
+            result.scalar_one_or_none.return_value = None
+        return result
+
+    mock_db = AsyncMock()
+    mock_db.execute = mock_execute
+
+    from app.database import get_db
+
+    app = client.app
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    response = client.post(
+        "/api/jobs/batch-delete",
+        json={"job_ids": [str(job_id1), str(job_id2), str(job_id3)]},
+    )
+    del app.dependency_overrides[get_db]
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["deleted"] == 1
+    assert data["not_found"] == 2
+
+
+def test_batch_delete_empty_list(client):
+    """Batch delete with empty job_ids list returns 422 (pydantic validation)."""
+    response = client.post(
+        "/api/jobs/batch-delete",
+        json={"job_ids": []},
+    )
+    assert response.status_code == 422
+
+
+@patch("app.api.jobs.delete_file_async", new_callable=AsyncMock)
+def test_batch_delete_cancels_running_jobs(mock_s3_delete, client):
+    """Batch delete revokes running Celery tasks before deleting."""
+    job_id = uuid.uuid4()
+
+    mock_job = MagicMock()
+    mock_job.status = "pending"
+    mock_job.celery_task_id = "celery-task-456"
+    mock_job.original_s3_key = "originals/1/test.jpg"
+    mock_job.compressed_s3_key = None
+
+    async def mock_execute(query):
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_job
+        return result
+
+    mock_db = AsyncMock()
+    mock_db.execute = mock_execute
+
+    from app.database import get_db
+
+    app = client.app
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    with patch("app.workers.celery_app.celery_app") as mock_celery:
+        response = client.post(
+            "/api/jobs/batch-delete",
+            json={"job_ids": [str(job_id)]},
+        )
+
+    del app.dependency_overrides[get_db]
+
+    assert response.status_code == 200
+    mock_celery.control.revoke.assert_called_once_with(
+        "celery-task-456", terminate=True, signal="SIGTERM"
+    )
+
+
+# --- Worker health endpoint tests ---
+
+
+def test_worker_health_ok(client):
+    """Worker health returns 200 when workers respond to ping."""
+    with patch("app.workers.celery_app.celery_app") as mock_celery:
+        mock_celery.control.ping.return_value = [{"worker1": {"ok": "pong"}}]
+        response = client.get("/health/worker")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    assert data["workers"] == 1
+
+
+def test_worker_health_no_workers(client):
+    """Worker health returns 503 when no workers respond."""
+    with patch("app.workers.celery_app.celery_app") as mock_celery:
+        mock_celery.control.ping.return_value = []
+        response = client.get("/health/worker")
+
+    assert response.status_code == 503
+    data = response.json()
+    assert data["status"] == "unhealthy"
+
+
+def test_worker_health_error(client):
+    """Worker health returns 503 when ping raises."""
+    with patch("app.workers.celery_app.celery_app") as mock_celery:
+        mock_celery.control.ping.side_effect = Exception("Connection refused")
+        response = client.get("/health/worker")
+
+    assert response.status_code == 503
+    data = response.json()
+    assert data["status"] == "unhealthy"
