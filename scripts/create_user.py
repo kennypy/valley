@@ -13,7 +13,6 @@ import uuid
 # Add project root to path
 sys.path.insert(0, ".")
 
-from app.config import settings
 from app.database import SyncSessionLocal
 from app.models import ApiKey, User
 

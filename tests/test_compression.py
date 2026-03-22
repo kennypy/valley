@@ -1,10 +1,8 @@
 """Tests for compression modules (unit tests that don't need ML models)."""
 
 import numpy as np
-import pytest
 
 from app.compression.quality_map import (
-    DEFAULT_CLASS_IMPORTANCE,
     build_pixel_quality_map,
     quality_map_to_jpeg_quality,
     regions_to_ffmpeg_addroi,

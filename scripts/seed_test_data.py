@@ -9,12 +9,10 @@ Usage:
 
 import sys
 import uuid
-from datetime import datetime, timezone
 
 sys.path.insert(0, ".")
 
 from app.api.auth import generate_api_key, hash_api_key, hash_password
-from app.config import settings
 from app.database import SyncSessionLocal
 from app.models import ApiKey, Job, User
 
@@ -130,7 +128,7 @@ def main():
         print()
         print(f"Seeded {len(SAMPLE_JOBS)} sample jobs.")
         print()
-        print(f"Dashboard: http://localhost:8000/")
+        print("Dashboard: http://localhost:8000/")
         print(f"Set API key: localStorage.setItem('valley_api_key', '{raw_key}')")
 
     except Exception as e:

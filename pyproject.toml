@@ -22,6 +22,7 @@ dependencies = [
     "bcrypt>=4.1",
     "itsdangerous>=2.1",
     "numpy>=1.26",
+    "prometheus-client>=0.20",
 ]
 
 [project.optional-dependencies]
