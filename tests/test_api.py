@@ -41,3 +41,51 @@ def test_upload_invalid_preset(client):
         data={"quality_preset": "invalid"},
     )
     assert response.status_code == 400
+
+
+def test_batch_upload_too_many_files(client):
+    """Batch upload with more than 10 files should return 400."""
+    from io import BytesIO
+
+    files = [
+        ("files", (f"test_{i}.jpg", BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100), "image/jpeg"))
+        for i in range(11)
+    ]
+    response = client.post(
+        "/api/jobs/upload/batch",
+        files=files,
+        data={"quality_preset": "medium"},
+    )
+    assert response.status_code == 400
+    assert "Maximum" in response.json()["detail"]
+
+
+def test_batch_upload_invalid_preset(client):
+    """Batch upload with invalid preset should return 400."""
+    from io import BytesIO
+
+    files = [
+        ("files", ("test.jpg", BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100), "image/jpeg"))
+    ]
+    response = client.post(
+        "/api/jobs/upload/batch",
+        files=files,
+        data={"quality_preset": "invalid"},
+    )
+    assert response.status_code == 400
+
+
+def test_batch_upload_invalid_file_type(client):
+    """Batch upload with unsupported file type should return 400."""
+    from io import BytesIO
+
+    files = [
+        ("files", ("test.txt", BytesIO(b"This is plain text content, not an image"), "text/plain"))
+    ]
+    response = client.post(
+        "/api/jobs/upload/batch",
+        files=files,
+        data={"quality_preset": "medium"},
+    )
+    assert response.status_code == 400
+    assert "Unsupported file type" in response.json()["detail"]

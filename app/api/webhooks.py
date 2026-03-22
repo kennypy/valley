@@ -1,0 +1,86 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_user
+from app.database import get_db
+from app.models import User, Webhook
+from app.rate_limit import limiter
+from app.config import settings
+from app.schemas import WebhookCreate, WebhookListResponse, WebhookResponse
+
+VALID_EVENTS = {"job.completed", "job.failed"}
+
+router = APIRouter(prefix="/webhooks", tags=["webhooks"])
+
+
+@router.post("", response_model=WebhookResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def create_webhook(
+    request: Request,
+    body: WebhookCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Register a webhook to receive job event notifications."""
+    invalid = set(body.events) - VALID_EVENTS
+    if invalid:
+        raise HTTPException(400, f"Invalid event types: {', '.join(sorted(invalid))}. Valid: {', '.join(sorted(VALID_EVENTS))}")
+
+    if not body.events:
+        raise HTTPException(400, "At least one event type is required")
+
+    webhook = Webhook(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        url=body.url,
+        events=body.events,
+        secret=body.secret,
+    )
+    db.add(webhook)
+    await db.commit()
+    await db.refresh(webhook)
+    return webhook
+
+
+@router.get("", response_model=WebhookListResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def list_webhooks(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all webhooks for the authenticated user."""
+    result = await db.execute(
+        select(Webhook).where(Webhook.user_id == user.id).order_by(Webhook.created_at.desc())
+    )
+    webhooks = result.scalars().all()
+
+    count_result = await db.execute(
+        select(func.count()).select_from(Webhook).where(Webhook.user_id == user.id)
+    )
+    total = count_result.scalar() or 0
+
+    return WebhookListResponse(webhooks=webhooks, total=total)
+
+
+@router.delete("/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def delete_webhook(
+    request: Request,
+    webhook_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a webhook."""
+    result = await db.execute(
+        select(Webhook).where(Webhook.id == webhook_id, Webhook.user_id == user.id)
+    )
+    webhook = result.scalar_one_or_none()
+    if not webhook:
+        raise HTTPException(404, "Webhook not found")
+
+    await db.delete(webhook)
+    await db.commit()

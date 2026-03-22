@@ -1,7 +1,5 @@
 """Tests for authentication module."""
 
-import uuid
-
 from app.api.auth import (
     generate_api_key,
     hash_api_key,
@@ -53,6 +51,36 @@ class TestApiKeyGeneration:
         hashed = hash_api_key(key)
         wrong_key = generate_api_key()
         assert not verify_api_key(wrong_key, hashed)
+
+
+class TestKeyPrefix:
+    def test_extract_prefix_from_key(self):
+        from app.api.auth import _extract_prefix
+
+        key = "valley_abcdefghijklmnop"
+        prefix = _extract_prefix(key)
+        assert prefix == "abcdefgh"
+        assert len(prefix) == 8
+
+    def test_prefix_consistent(self):
+        from app.api.auth import _extract_prefix
+
+        key = generate_api_key()
+        assert _extract_prefix(key) == _extract_prefix(key)
+
+    def test_prefix_differs_between_keys(self):
+        from app.api.auth import _extract_prefix
+
+        key1 = generate_api_key()
+        key2 = generate_api_key()
+        # Extremely unlikely to collide with 8 chars of base64
+        assert _extract_prefix(key1) != _extract_prefix(key2)
+
+    def test_generated_key_long_enough_for_prefix(self):
+        from app.api.auth import _KEY_PREFIX_LEN, _KEY_PREFIX_START
+
+        key = generate_api_key()
+        assert len(key) > _KEY_PREFIX_START + _KEY_PREFIX_LEN
 
 
 class TestAuthEndpoints:
