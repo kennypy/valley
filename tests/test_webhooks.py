@@ -126,3 +126,33 @@ class TestWebhookDelivery:
             mock_celery.send_task.assert_called_once()
             call_args = mock_celery.send_task.call_args
             assert str(mock_wh_completed.id) in call_args[1]["args"]
+
+    @patch("app.workers.tasks._get_db_session")
+    @patch("requests.post")
+    def test_deliver_webhook_test(self, mock_post, mock_get_session):
+        """Test webhook delivery should send a test ping."""
+        from app.workers.tasks import deliver_webhook_test
+
+        webhook_id = str(uuid.uuid4())
+
+        mock_session = MagicMock()
+        mock_webhook = MagicMock()
+        mock_webhook.id = uuid.UUID(webhook_id)
+        mock_webhook.url = "https://example.com/hook"
+        mock_webhook.secret = "test-secret"
+
+        mock_session.query.return_value.filter.return_value.one.return_value = mock_webhook
+        mock_get_session.return_value = mock_session
+
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_post.return_value = mock_response
+
+        deliver_webhook_test.request.retries = 0
+        deliver_webhook_test.max_retries = 0
+        deliver_webhook_test(webhook_id)
+
+        mock_post.assert_called_once()
+        call_kwargs = mock_post.call_args
+        assert call_kwargs[0][0] == "https://example.com/hook"
+        assert call_kwargs[1]["headers"]["X-Valley-Event"] == "webhook.test"

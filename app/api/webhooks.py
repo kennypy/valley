@@ -5,10 +5,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
+from app.config import settings
+from app.csrf import require_csrf_token
 from app.database import get_db
 from app.models import User, Webhook
 from app.rate_limit import limiter
-from app.config import settings
 from app.schemas import WebhookCreate, WebhookListResponse, WebhookResponse
 
 VALID_EVENTS = {"job.completed", "job.failed"}
@@ -23,6 +24,7 @@ async def create_webhook(
     body: WebhookCreate,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
 ):
     """Register a webhook to receive job event notifications."""
     invalid = set(body.events) - VALID_EVENTS
@@ -84,3 +86,29 @@ async def delete_webhook(
 
     await db.delete(webhook)
     await db.commit()
+
+
+@router.post("/{webhook_id}/test", status_code=status.HTTP_200_OK)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def test_webhook(
+    request: Request,
+    webhook_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
+):
+    """Send a test ping to a webhook URL."""
+    result = await db.execute(
+        select(Webhook).where(Webhook.id == webhook_id, Webhook.user_id == user.id)
+    )
+    webhook = result.scalar_one_or_none()
+    if not webhook:
+        raise HTTPException(404, "Webhook not found")
+
+    from app.workers.celery_app import celery_app
+
+    celery_app.send_task(
+        "app.workers.tasks.deliver_webhook_test",
+        args=[str(webhook.id)],
+    )
+    return {"status": "test_sent", "webhook_id": str(webhook_id)}

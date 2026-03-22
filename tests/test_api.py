@@ -89,3 +89,10 @@ def test_batch_upload_invalid_file_type(client):
     )
     assert response.status_code == 400
     assert "Unsupported file type" in response.json()["detail"]
+
+
+def test_metrics_endpoint(client):
+    """Prometheus metrics endpoint should return metrics data."""
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "valley_http_requests_total" in response.text

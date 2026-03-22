@@ -81,6 +81,12 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    # Prometheus metrics
+    from app.metrics import PrometheusMiddleware, metrics_endpoint
+
+    app.add_middleware(PrometheusMiddleware)
+    app.add_route("/metrics", metrics_endpoint)
+
     # Routes
     from app.api.router import api_router
     from app.dashboard.views import dashboard_router

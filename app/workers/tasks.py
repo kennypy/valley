@@ -106,10 +106,26 @@ def compress_media(self, job_id: str):
             extra={"job_id": job_id},
         )
 
+        # Record Prometheus metrics
+        try:
+            from app.metrics import COMPRESSION_RATIO, JOBS_COMPLETED, PROCESSING_TIME
+
+            JOBS_COMPLETED.labels(media_type=job.media_type).inc()
+            COMPRESSION_RATIO.labels(media_type=job.media_type).observe(ratio)
+            PROCESSING_TIME.labels(media_type=job.media_type).observe(elapsed)
+        except Exception:
+            pass  # Metrics are best-effort
+
         _dispatch_webhooks(session, job_id, "job.completed")
 
     except Exception as exc:
         logger.exception(f"Job {job_id} failed: {exc}")
+        try:
+            from app.metrics import JOBS_FAILED
+
+            JOBS_FAILED.inc()
+        except Exception:
+            pass
         try:
             _update_job(
                 session,
@@ -211,6 +227,57 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
         logger.warning(f"Webhook delivery failed for {webhook_id}: {exc}")
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=5 * (2**self.request.retries))
+    finally:
+        session.close()
+
+
+@celery_app.task(
+    name="app.workers.tasks.deliver_webhook_test",
+    bind=True,
+    max_retries=0,
+    acks_late=True,
+)
+def deliver_webhook_test(self, webhook_id: str):
+    """Send a test ping to a webhook URL."""
+    import hashlib
+    import hmac
+    import json
+
+    import requests
+
+    from app.models import Webhook
+
+    session = _get_db_session()
+    try:
+        wh = session.query(Webhook).filter(Webhook.id == uuid.UUID(webhook_id)).one()
+
+        payload = json.dumps(
+            {
+                "event": "webhook.test",
+                "webhook_id": str(wh.id),
+                "message": "This is a test ping from Valley.",
+            }
+        )
+
+        signature = hmac.new(
+            wh.secret.encode(), payload.encode(), hashlib.sha256
+        ).hexdigest()
+
+        response = requests.post(
+            wh.url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "X-Valley-Signature": signature,
+                "X-Valley-Event": "webhook.test",
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+        logger.info(f"Test webhook delivered to {wh.url}")
+
+    except Exception as exc:
+        logger.warning(f"Test webhook delivery failed for {webhook_id}: {exc}")
     finally:
         session.close()
 

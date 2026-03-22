@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
 from app.config import settings
+from app.csrf import require_csrf_token
 from app.database import get_db
 from app.rate_limit import limiter
 from app.models import Job, User
@@ -43,6 +44,7 @@ async def upload_file(
     task_guarantees: Optional[str] = Form(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
 ):
     """Upload a file for semantic compression."""
     import json
@@ -149,6 +151,7 @@ async def upload_batch(
     task_guarantees: Optional[str] = Form(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
 ):
     """Upload multiple files for semantic compression in a single request."""
     import json
@@ -311,10 +314,15 @@ async def list_jobs(
     per_page: int = 20,
     status_filter: Optional[str] = None,
     media_type: Optional[str] = None,
+    created_after: Optional[str] = None,
+    created_before: Optional[str] = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List jobs with pagination and filters."""
+    """List jobs with pagination, filters, and date range."""
+    import math
+    from datetime import datetime
+
     per_page = min(per_page, 100)
     query = select(Job).where(Job.user_id == user.id)
 
@@ -322,17 +330,68 @@ async def list_jobs(
         query = query.where(Job.status == status_filter)
     if media_type:
         query = query.where(Job.media_type == media_type)
+    if created_after:
+        try:
+            dt = datetime.fromisoformat(created_after)
+            query = query.where(Job.created_at >= dt)
+        except ValueError:
+            raise HTTPException(400, "created_after must be ISO 8601 format")
+    if created_before:
+        try:
+            dt = datetime.fromisoformat(created_before)
+            query = query.where(Job.created_at <= dt)
+        except ValueError:
+            raise HTTPException(400, "created_before must be ISO 8601 format")
 
     # Count total
     count_query = select(func.count()).select_from(query.subquery())
     total = (await db.execute(count_query)).scalar() or 0
+
+    total_pages = max(1, math.ceil(total / per_page))
 
     # Paginate
     query = query.order_by(Job.created_at.desc()).offset((page - 1) * per_page).limit(per_page)
     result = await db.execute(query)
     jobs = result.scalars().all()
 
-    return JobListResponse(jobs=jobs, total=total, page=page, per_page=per_page)
+    return JobListResponse(
+        jobs=jobs,
+        total=total,
+        page=page,
+        per_page=per_page,
+        total_pages=total_pages,
+        has_next=page < total_pages,
+        has_prev=page > 1,
+    )
+
+
+@router.post("/{job_id}/cancel", response_model=JobResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def cancel_job(
+    request: Request,
+    job_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
+):
+    """Cancel a pending or processing job."""
+    result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(404, "Job not found")
+
+    if job.status not in ("pending", "processing"):
+        raise HTTPException(400, f"Cannot cancel job with status: {job.status}")
+
+    if job.celery_task_id:
+        from app.workers.celery_app import celery_app
+
+        celery_app.control.revoke(job.celery_task_id, terminate=True, signal="SIGTERM")
+
+    job.status = "cancelled"
+    await db.commit()
+    await db.refresh(job)
+    return job
 
 
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -342,6 +401,7 @@ async def delete_job(
     job_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
 ):
     """Delete a job and its S3 objects."""
     result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
@@ -349,11 +409,11 @@ async def delete_job(
     if not job:
         raise HTTPException(404, "Job not found")
 
-    # Cancel if still pending
-    if job.status == "pending" and job.celery_task_id:
+    # Cancel if still pending or processing
+    if job.status in ("pending", "processing") and job.celery_task_id:
         from app.workers.celery_app import celery_app
 
-        celery_app.control.revoke(job.celery_task_id, terminate=True)
+        celery_app.control.revoke(job.celery_task_id, terminate=True, signal="SIGTERM")
 
     # Delete S3 objects
     if job.original_s3_key:
