@@ -25,6 +25,7 @@ def mock_user():
     user.id = uuid.uuid4()
     user.email = "test@example.com"
     user.is_admin = False
+    user.account_type = "personal"
     return user
 
 

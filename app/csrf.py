@@ -40,6 +40,12 @@ async def require_csrf_token(
     if request.headers.get("X-API-Key"):
         return
 
+    # JWT Bearer-authenticated requests are also immune to CSRF — the browser
+    # cannot attach an Authorization header in cross-origin form submissions.
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        return
+
     if not x_csrf_token:
         raise HTTPException(403, "Missing CSRF token")
 

@@ -123,6 +123,7 @@ class UserResponse(BaseModel):
     email: str
     created_at: datetime
     is_admin: bool
+    account_type: str
 
     model_config = {"from_attributes": True}
 
@@ -168,3 +169,70 @@ class BatchDeleteRequest(BaseModel):
 class BatchDeleteResponse(BaseModel):
     deleted: int
     not_found: int
+
+
+# --- Auth / Token schemas ---
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(max_length=255)
+    password: str = Field(min_length=8)
+    account_type: str = Field(default="personal", pattern="^(personal|business)$")
+    organization_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=255)
+    password: str = Field(min_length=8)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class AuthResponse(BaseModel):
+    user: UserResponse
+    tokens: TokenResponse
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: str
+
+
+# --- Organization schemas ---
+
+
+class OrganizationResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class OrgMemberResponse(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    role: str
+    joined_at: datetime
+
+
+class OrgMemberListResponse(BaseModel):
+    members: list[OrgMemberResponse]
+    total: int
+
+
+class AddMemberRequest(BaseModel):
+    email: str = Field(max_length=255)
+    role: str = Field(default="member", pattern="^(admin|member)$")
+
+
+class UpdateMemberRoleRequest(BaseModel):
+    role: str = Field(pattern="^(admin|member)$")
