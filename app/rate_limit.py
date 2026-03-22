@@ -6,13 +6,23 @@ from app.config import settings
 
 
 def _get_rate_limit_key(request: Request) -> str:
-    """Use a hash of the full API key as rate limit key (per-key bucket), fall back to IP."""
+    """Use a hash of the full API key as rate limit key (per-key bucket).
+
+    Falls back to JWT user ID hash, then to IP address.
+    """
     import hashlib
 
     api_key = request.headers.get("X-API-Key", "")
     if api_key and len(api_key) > 15:
         key_hash = hashlib.sha256(api_key.encode()).hexdigest()[:16]
         return f"apikey:{key_hash}"
+
+    # For JWT-authenticated requests, key on user ID
+    jwt_user_id = getattr(request.state, "jwt_user_id", None)
+    if jwt_user_id:
+        user_hash = hashlib.sha256(f"jwt:{jwt_user_id}".encode()).hexdigest()[:16]
+        return f"jwt:{user_hash}"
+
     return get_remote_address(request)
 
 

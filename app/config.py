@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     MAX_VIDEO_DURATION_SEC: int = 3600  # 1 hour
     MAX_VIDEO_RESOLUTION: int = 7680  # 8K width
 
+    # JWT
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    JWT_ALGORITHM: str = "HS256"
+
     # BCPRA (Budget-Constrained Perceptual Rate Allocation)
     BCPRA_PROBE_LEVELS: int = 6
     BCPRA_MAX_ITERATIONS: int = 20
