@@ -12,7 +12,7 @@ from app.models import User, Webhook
 from app.rate_limit import limiter
 from app.schemas import WebhookCreate, WebhookListResponse, WebhookResponse
 
-VALID_EVENTS = {"job.completed", "job.failed"}
+VALID_EVENTS = {"job.completed", "job.failed", "job.cancelled"}
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 

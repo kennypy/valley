@@ -3,7 +3,7 @@
 import time
 
 from fastapi import Request
-from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
@@ -35,6 +35,13 @@ WEBHOOK_DELIVERIES = Counter(
     "valley_webhook_deliveries_total",
     "Total webhook delivery attempts",
     ["status"],
+)
+
+# --- Gauges ---
+CELERY_QUEUE_DEPTH = Gauge(
+    "valley_celery_queue_depth",
+    "Number of tasks waiting in the Celery queue",
+    ["queue"],
 )
 
 # --- Histograms ---

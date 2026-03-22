@@ -146,3 +146,12 @@ class WebhookListResponse(BaseModel):
 class BatchUploadResponse(BaseModel):
     jobs: list[JobCreateResponse]
     total: int
+
+
+class BatchDeleteRequest(BaseModel):
+    job_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+
+
+class BatchDeleteResponse(BaseModel):
+    deleted: int
+    not_found: int
