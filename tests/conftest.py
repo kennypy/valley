@@ -28,6 +28,11 @@ def mock_user():
 def client(mock_user):
     """Create a test client with mocked dependencies."""
     with patch("app.storage.ensure_bucket", new_callable=AsyncMock):
+        # Disable rate limiting in tests (no Redis available)
+        from app.rate_limit import limiter
+
+        limiter.enabled = False
+
         from app.api.auth import get_current_user
         from app.main import create_app
 
@@ -38,3 +43,4 @@ def client(mock_user):
             yield c
 
         app.dependency_overrides.clear()
+        limiter.enabled = True

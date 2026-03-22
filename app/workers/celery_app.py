@@ -2,6 +2,9 @@ from celery import Celery
 from celery.schedules import crontab
 
 from app.config import settings
+from app.logging_config import configure_logging
+
+configure_logging()
 
 celery_app = Celery("valley")
 celery_app.config_from_object(

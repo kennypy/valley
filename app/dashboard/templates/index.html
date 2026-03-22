@@ -33,6 +33,7 @@
         Semantic Priorities (optional JSON)
         <input type="text" id="semanticPriorities" placeholder='{"face": 0.95, "text": 0.90, "background": 0.30}'>
     </label>
+    <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
     <button id="uploadBtn" disabled>Upload & Compress</button>
     <progress id="uploadProgress" value="0" max="100" hidden></progress>
     <p id="uploadStatus"></p>
@@ -91,8 +92,14 @@ uploadBtn.addEventListener('click', async () => {
     const status = document.getElementById('uploadStatus');
     progress.hidden = false;
 
+    const csrfToken = document.getElementById('csrfToken').value;
+
     try {
-        const resp = await fetch('/api/jobs/upload', { method: 'POST', headers, body: form });
+        const resp = await fetch('/api/jobs/upload', {
+            method: 'POST',
+            headers: {...headers, 'X-CSRF-Token': csrfToken},
+            body: form,
+        });
         const data = await resp.json();
         if (resp.ok) {
             status.textContent = `Job created: ${data.job_id}`;

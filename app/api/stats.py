@@ -1,17 +1,21 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
+from app.config import settings
 from app.database import get_db
 from app.models import Job, User
+from app.rate_limit import limiter
 from app.schemas import RecentJobStat, StatsSummaryResponse
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
 
 @router.get("/summary", response_model=StatsSummaryResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def get_summary(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -57,7 +61,9 @@ async def get_summary(
 
 
 @router.get("/recent", response_model=list[RecentJobStat])
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def get_recent(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

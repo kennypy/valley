@@ -101,8 +101,9 @@ def compress_media(self, job_id: str):
         session.commit()
 
         logger.info(
-            f"Job {job_id} completed: {input_size} -> {output_size} bytes "
-            f"(ratio: {ratio:.2f}x, time: {elapsed:.1f}s)"
+            f"Job completed: {input_size} -> {output_size} bytes "
+            f"(ratio: {ratio:.2f}x, time: {elapsed:.1f}s)",
+            extra={"job_id": job_id},
         )
 
     except Exception as exc:
