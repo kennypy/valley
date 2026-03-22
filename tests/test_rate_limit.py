@@ -6,13 +6,25 @@ from app.rate_limit import _get_rate_limit_key, dynamic_rate_limit
 
 
 class TestGetRateLimitKey:
-    def test_returns_api_key_prefix_when_header_present(self):
+    def test_returns_api_key_hash_when_header_present(self):
+        import hashlib
+
         request = MagicMock()
-        # API key format: "valley_{token}" — prefix is chars 7:15
-        request.headers.get.return_value = "valley_abcdefghijklmnop1234567890"
+        api_key = "valley_abcdefghijklmnop1234567890"
+        request.headers.get.return_value = api_key
         result = _get_rate_limit_key(request)
-        assert result.startswith("apikey:")
-        assert result == "apikey:abcdefgh"
+        expected_hash = hashlib.sha256(api_key.encode()).hexdigest()[:16]
+        assert result == f"apikey:{expected_hash}"
+
+    def test_different_keys_get_different_buckets(self):
+        """Two keys with the same prefix but different full values get separate buckets."""
+        request1 = MagicMock()
+        request1.headers.get.return_value = "valley_abcdefghXXXXXXXXXX"
+        request2 = MagicMock()
+        request2.headers.get.return_value = "valley_abcdefghYYYYYYYYYY"
+        result1 = _get_rate_limit_key(request1)
+        result2 = _get_rate_limit_key(request2)
+        assert result1 != result2
 
     def test_returns_ip_when_no_api_key(self):
         request = MagicMock()

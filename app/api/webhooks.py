@@ -1,4 +1,7 @@
+import ipaddress
+import socket
 import uuid
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
@@ -14,7 +17,40 @@ from app.schemas import WebhookCreate, WebhookListResponse, WebhookResponse
 
 VALID_EVENTS = {"job.completed", "job.failed", "job.cancelled"}
 
+_MAX_WEBHOOK_URL_LEN = 2048
+
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
+
+
+def validate_webhook_url(url: str) -> None:
+    """Validate webhook URL to prevent SSRF attacks.
+
+    Rejects private/loopback IPs, non-HTTP(S) schemes, and overly long URLs.
+    """
+    if len(url) > _MAX_WEBHOOK_URL_LEN:
+        raise HTTPException(400, f"Webhook URL too long (max {_MAX_WEBHOOK_URL_LEN} chars)")
+
+    parsed = urlparse(url)
+
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(400, "Webhook URL must use http or https scheme")
+
+    hostname = parsed.hostname
+    if not hostname:
+        raise HTTPException(400, "Webhook URL must have a valid hostname")
+
+    try:
+        resolved = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    except socket.gaierror:
+        raise HTTPException(400, f"Cannot resolve webhook hostname: {hostname}")
+
+    for family, _, _, _, sockaddr in resolved:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise HTTPException(
+                400,
+                "Webhook URL must not point to a private, loopback, or reserved IP address",
+            )
 
 
 @router.post("", response_model=WebhookResponse, status_code=status.HTTP_201_CREATED)
@@ -33,6 +69,8 @@ async def create_webhook(
 
     if not body.events:
         raise HTTPException(400, "At least one event type is required")
+
+    validate_webhook_url(body.url)
 
     webhook = Webhook(
         id=uuid.uuid4(),

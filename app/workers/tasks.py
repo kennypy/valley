@@ -220,6 +220,15 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
             wh.secret.encode(), payload.encode(), hashlib.sha256
         ).hexdigest()
 
+        # Re-validate URL at delivery time to defend against DNS rebinding
+        from app.api.webhooks import validate_webhook_url
+
+        try:
+            validate_webhook_url(wh.url)
+        except Exception:
+            logger.warning(f"Webhook URL failed SSRF validation: {wh.url}")
+            return
+
         response = requests.post(
             wh.url,
             data=payload,
@@ -285,6 +294,15 @@ def deliver_webhook_test(self, webhook_id: str):
         signature = hmac.new(
             wh.secret.encode(), payload.encode(), hashlib.sha256
         ).hexdigest()
+
+        # Re-validate URL at delivery time to defend against DNS rebinding
+        from app.api.webhooks import validate_webhook_url
+
+        try:
+            validate_webhook_url(wh.url)
+        except Exception:
+            logger.warning(f"Test webhook URL failed SSRF validation: {wh.url}")
+            return
 
         response = requests.post(
             wh.url,
