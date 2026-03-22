@@ -1,0 +1,111 @@
+import uuid
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+# --- Job schemas ---
+
+
+class JobUploadParams(BaseModel):
+    quality_preset: str = Field(default="medium", pattern="^(low|medium|high|max)$")
+    use_ai_compression: bool = True
+    priority: int = Field(default=5, ge=1, le=10)
+    semantic_priorities: Optional[dict[str, float]] = Field(
+        default=None,
+        description='Per-class quality weights, e.g. {"face": 0.95, "text": 0.90, "background": 0.30}',
+    )
+    task_guarantees: Optional[dict[str, float]] = Field(
+        default=None,
+        description='Downstream task accuracy thresholds, e.g. {"ocr_accuracy": 0.95}',
+    )
+
+
+class JobResponse(BaseModel):
+    id: uuid.UUID
+    status: str
+    media_type: str
+    original_filename: str
+    quality_preset: str
+    use_ai_compression: bool
+    priority: int
+    semantic_priorities: Optional[dict] = None
+    task_guarantees: Optional[dict] = None
+    input_size_bytes: Optional[int] = None
+    output_size_bytes: Optional[int] = None
+    compression_ratio: Optional[float] = None
+    processing_time_sec: Optional[float] = None
+    regions_detected: Optional[dict] = None
+    error_message: Optional[str] = None
+    progress_pct: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class JobCreateResponse(BaseModel):
+    job_id: uuid.UUID
+    status: str
+
+
+class JobListResponse(BaseModel):
+    jobs: list[JobResponse]
+    total: int
+    page: int
+    per_page: int
+
+
+# --- Stats schemas ---
+
+
+class StatsSummaryResponse(BaseModel):
+    total_jobs: int
+    completed_jobs: int
+    failed_jobs: int
+    avg_compression_ratio: Optional[float] = None
+    total_bytes_saved: int
+    total_input_bytes: int
+    total_output_bytes: int
+
+
+class RecentJobStat(BaseModel):
+    id: uuid.UUID
+    media_type: str
+    compression_ratio: Optional[float]
+    input_size_bytes: Optional[int]
+    output_size_bytes: Optional[int]
+    processing_time_sec: Optional[float]
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- Auth schemas ---
+
+
+class ApiKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class ApiKeyResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    key: str  # Only returned on creation
+    created_at: datetime
+    tier: str
+
+
+class UserCreate(BaseModel):
+    email: str = Field(max_length=255)
+    password: str = Field(min_length=8)
+
+
+class UserResponse(BaseModel):
+    id: uuid.UUID
+    email: str
+    created_at: datetime
+    is_admin: bool
+
+    model_config = {"from_attributes": True}

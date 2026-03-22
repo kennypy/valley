@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Statistics{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+{% endblock %}
+
+{% block content %}
+<h1>Compression Statistics</h1>
+
+<div class="grid" id="summaryCards">
+    <article class="stat-card"><h2 id="totalJobs">-</h2><p>Total Jobs</p></article>
+    <article class="stat-card"><h2 id="completedJobs">-</h2><p>Completed</p></article>
+    <article class="stat-card"><h2 id="avgRatio">-</h2><p>Avg Compression Ratio</p></article>
+    <article class="stat-card"><h2 id="bytesSaved">-</h2><p>Total Bytes Saved</p></article>
+</div>
+
+<div class="grid">
+    <article>
+        <header><h4>Compression Ratios (Recent Jobs)</h4></header>
+        <canvas id="ratioChart"></canvas>
+    </article>
+    <article>
+        <header><h4>File Size Reduction</h4></header>
+        <canvas id="sizeChart"></canvas>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const API_KEY = localStorage.getItem('valley_api_key') || '';
+const headers = API_KEY ? {'X-API-Key': API_KEY} : {};
+
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+}
+
+async function loadStats() {
+    try {
+        // Load summary
+        const summaryResp = await fetch('/api/stats/summary', { headers });
+        if (!summaryResp.ok) return;
+        const summary = await summaryResp.json();
+
+        document.getElementById('totalJobs').textContent = summary.total_jobs;
+        document.getElementById('completedJobs').textContent = summary.completed_jobs;
+        document.getElementById('avgRatio').textContent = summary.avg_compression_ratio
+            ? summary.avg_compression_ratio.toFixed(2) + 'x' : '-';
+        document.getElementById('bytesSaved').textContent = formatBytes(summary.total_bytes_saved);
+
+        // Load recent jobs for charts
+        const recentResp = await fetch('/api/stats/recent', { headers });
+        if (!recentResp.ok) return;
+        const recent = await recentResp.json();
+
+        if (recent.length === 0) return;
+
+        // Compression ratio chart
+        const ratioCtx = document.getElementById('ratioChart').getContext('2d');
+        new Chart(ratioCtx, {
+            type: 'bar',
+            data: {
+                labels: recent.map((j, i) => `#${i + 1}`),
+                datasets: [{
+                    label: 'Compression Ratio',
+                    data: recent.map(j => j.compression_ratio || 0),
+                    backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    borderWidth: 1,
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: { y: { beginAtZero: true, title: { display: true, text: 'Ratio (x)' } } },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // Size reduction chart
+        const sizeCtx = document.getElementById('sizeChart').getContext('2d');
+        new Chart(sizeCtx, {
+            type: 'bar',
+            data: {
+                labels: recent.map((j, i) => `#${i + 1}`),
+                datasets: [
+                    {
+                        label: 'Input',
+                        data: recent.map(j => (j.input_size_bytes || 0) / 1024),
+                        backgroundColor: 'rgba(255, 99, 132, 0.6)',
+                    },
+                    {
+                        label: 'Output',
+                        data: recent.map(j => (j.output_size_bytes || 0) / 1024),
+                        backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: { y: { beginAtZero: true, title: { display: true, text: 'Size (KB)' } } }
+            }
+        });
+    } catch (err) {
+        console.error('Failed to load stats:', err);
+    }
+}
+
+loadStats();
+</script>
+{% endblock %}

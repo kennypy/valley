@@ -1,0 +1,221 @@
+import io
+import uuid
+from typing import Optional
+
+import magic
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_user
+from app.config import settings
+from app.database import get_db
+from app.models import Job, User
+from app.schemas import JobCreateResponse, JobListResponse, JobResponse, JobUploadParams
+from app.storage import delete_file_async, generate_presigned_url, upload_fileobj
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
+ALLOWED_TYPES = ALLOWED_IMAGE_TYPES | ALLOWED_VIDEO_TYPES
+
+
+def _sanitize_filename(filename: str) -> str:
+    """Strip path components and dangerous characters from filename."""
+    import os
+
+    name = os.path.basename(filename)
+    name = name.replace("\x00", "").replace("/", "_").replace("\\", "_")
+    return name[:255] if name else "upload"
+
+
+@router.post("/upload", response_model=JobCreateResponse, status_code=status.HTTP_201_CREATED)
+async def upload_file(
+    file: UploadFile = File(...),
+    quality_preset: str = Form(default="medium"),
+    use_ai_compression: bool = Form(default=True),
+    priority: int = Form(default=5),
+    semantic_priorities: Optional[str] = Form(default=None),
+    task_guarantees: Optional[str] = Form(default=None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload a file for semantic compression."""
+    import json
+
+    # Validate quality_preset
+    if quality_preset not in ("low", "medium", "high", "max"):
+        raise HTTPException(400, "quality_preset must be one of: low, medium, high, max")
+    if not 1 <= priority <= 10:
+        raise HTTPException(400, "priority must be between 1 and 10")
+
+    # Parse optional JSON params
+    parsed_priorities = None
+    if semantic_priorities:
+        try:
+            parsed_priorities = json.loads(semantic_priorities)
+        except json.JSONDecodeError:
+            raise HTTPException(400, "semantic_priorities must be valid JSON")
+
+    parsed_guarantees = None
+    if task_guarantees:
+        try:
+            parsed_guarantees = json.loads(task_guarantees)
+        except json.JSONDecodeError:
+            raise HTTPException(400, "task_guarantees must be valid JSON")
+
+    # Read file header for MIME detection (first 8KB)
+    header = await file.read(8192)
+    if len(header) == 0:
+        raise HTTPException(400, "Empty file")
+
+    detected_mime = magic.from_buffer(header, mime=True)
+    if detected_mime not in ALLOWED_TYPES:
+        raise HTTPException(
+            400,
+            f"Unsupported file type: {detected_mime}. "
+            f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
+        )
+
+    # Check file size (read rest of file)
+    await file.seek(0)
+    content = await file.read()
+    file_size = len(content)
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if file_size > max_bytes:
+        raise HTTPException(400, f"File too large. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+
+    # Determine media type
+    media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
+    safe_filename = _sanitize_filename(file.filename or "upload")
+
+    # Generate job ID and S3 key
+    job_id = uuid.uuid4()
+    s3_key = f"originals/{job_id}/{safe_filename}"
+
+    # Upload to S3
+    await upload_fileobj(io.BytesIO(content), s3_key)
+
+    # Create job record
+    job = Job(
+        id=job_id,
+        user_id=user.id,
+        status="pending",
+        media_type=media_type,
+        original_filename=safe_filename,
+        original_s3_key=s3_key,
+        quality_preset=quality_preset,
+        use_ai_compression=use_ai_compression,
+        priority=priority,
+        semantic_priorities=parsed_priorities,
+        task_guarantees=parsed_guarantees,
+        input_size_bytes=file_size,
+    )
+    db.add(job)
+    await db.commit()
+
+    # Enqueue compression task
+    from app.workers.celery_app import celery_app
+
+    task = celery_app.send_task(
+        "app.workers.tasks.compress_media",
+        args=[str(job_id)],
+        queue="compression",
+    )
+
+    # Store celery task ID
+    job.celery_task_id = task.id
+    await db.commit()
+
+    return JobCreateResponse(job_id=job_id, status="pending")
+
+
+@router.get("/{job_id}", response_model=JobResponse)
+async def get_job(
+    job_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get job status and details."""
+    result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return job
+
+
+@router.get("/{job_id}/download")
+async def download_job(
+    job_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a presigned download URL for the compressed file."""
+    result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(404, "Job not found")
+    if job.status != "completed" or not job.compressed_s3_key:
+        raise HTTPException(400, "Job not completed yet")
+
+    url = generate_presigned_url(job.compressed_s3_key)
+    return {"download_url": url}
+
+
+@router.get("", response_model=JobListResponse)
+async def list_jobs(
+    page: int = 1,
+    per_page: int = 20,
+    status_filter: Optional[str] = None,
+    media_type: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List jobs with pagination and filters."""
+    per_page = min(per_page, 100)
+    query = select(Job).where(Job.user_id == user.id)
+
+    if status_filter:
+        query = query.where(Job.status == status_filter)
+    if media_type:
+        query = query.where(Job.media_type == media_type)
+
+    # Count total
+    count_query = select(func.count()).select_from(query.subquery())
+    total = (await db.execute(count_query)).scalar() or 0
+
+    # Paginate
+    query = query.order_by(Job.created_at.desc()).offset((page - 1) * per_page).limit(per_page)
+    result = await db.execute(query)
+    jobs = result.scalars().all()
+
+    return JobListResponse(jobs=jobs, total=total, page=page, per_page=per_page)
+
+
+@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_job(
+    job_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a job and its S3 objects."""
+    result = await db.execute(select(Job).where(Job.id == job_id, Job.user_id == user.id))
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(404, "Job not found")
+
+    # Cancel if still pending
+    if job.status == "pending" and job.celery_task_id:
+        from app.workers.celery_app import celery_app
+
+        celery_app.control.revoke(job.celery_task_id, terminate=True)
+
+    # Delete S3 objects
+    if job.original_s3_key:
+        await delete_file_async(job.original_s3_key)
+    if job.compressed_s3_key:
+        await delete_file_async(job.compressed_s3_key)
+
+    await db.delete(job)
+    await db.commit()

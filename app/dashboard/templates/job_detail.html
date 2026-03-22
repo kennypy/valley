@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Job Detail{% endblock %}
+
+{% block content %}
+<h1>Job <code id="jobIdDisplay">{{ job_id }}</code></h1>
+
+<div id="jobDetail">
+    <p>Loading...</p>
+</div>
+
+<div class="grid" id="previewSection" hidden>
+    <div>
+        <h4>Original</h4>
+        <img id="originalPreview" style="max-width: 100%; border-radius: 8px;">
+    </div>
+    <div>
+        <h4>Compressed</h4>
+        <img id="compressedPreview" style="max-width: 100%; border-radius: 8px;">
+    </div>
+</div>
+
+<article id="regionsSection" hidden>
+    <header><h4>Detected Regions</h4></header>
+    <div id="regionsContent"></div>
+</article>
+
+<div style="margin-top: 2rem;">
+    <a href="/" role="button" class="secondary">Back to Jobs</a>
+    <button id="downloadBtn" hidden>Download Compressed</button>
+    <button id="deleteBtn" class="outline secondary">Delete Job</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const jobId = '{{ job_id }}';
+const API_KEY = localStorage.getItem('valley_api_key') || '';
+const headers = API_KEY ? {'X-API-Key': API_KEY} : {};
+
+async function loadJob() {
+    try {
+        const resp = await fetch(`/api/jobs/${jobId}`, { headers });
+        if (!resp.ok) {
+            document.getElementById('jobDetail').innerHTML = '<p>Job not found or unauthorized.</p>';
+            return;
+        }
+        const job = await resp.json();
+
+        let html = `<div class="grid">`;
+        html += `<div class="stat-card"><h2><span class="badge badge-${job.status}">${job.status}</span></h2><p>Status</p></div>`;
+        html += `<div class="stat-card"><h2>${job.media_type}</h2><p>Type</p></div>`;
+        html += `<div class="stat-card"><h2>${job.compression_ratio ? job.compression_ratio + 'x' : '-'}</h2><p>Compression Ratio</p></div>`;
+        html += `<div class="stat-card"><h2>${job.processing_time_sec ? job.processing_time_sec + 's' : '-'}</h2><p>Processing Time</p></div>`;
+        html += `</div>`;
+
+        html += `<table>
+            <tr><td>File</td><td>${job.original_filename}</td></tr>
+            <tr><td>Quality Preset</td><td>${job.quality_preset}</td></tr>
+            <tr><td>AI Compression</td><td>${job.use_ai_compression ? 'Yes' : 'No'}</td></tr>
+            <tr><td>Input Size</td><td>${job.input_size_bytes ? (job.input_size_bytes / 1024).toFixed(1) + ' KB' : '-'}</td></tr>
+            <tr><td>Output Size</td><td>${job.output_size_bytes ? (job.output_size_bytes / 1024).toFixed(1) + ' KB' : '-'}</td></tr>`;
+
+        if (job.semantic_priorities) {
+            html += `<tr><td>Semantic Priorities</td><td><code>${JSON.stringify(job.semantic_priorities)}</code></td></tr>`;
+        }
+        if (job.task_guarantees) {
+            html += `<tr><td>Task Guarantees</td><td><code>${JSON.stringify(job.task_guarantees)}</code></td></tr>`;
+        }
+        if (job.error_message) {
+            html += `<tr><td>Error</td><td style="color: var(--pico-del-color);">${job.error_message}</td></tr>`;
+        }
+        if (job.status === 'processing') {
+            html += `<tr><td>Progress</td><td><progress value="${job.progress_pct}" max="100"></progress> ${job.progress_pct}%</td></tr>`;
+        }
+        html += `</table>`;
+
+        document.getElementById('jobDetail').innerHTML = html;
+
+        // Show download button for completed jobs
+        if (job.status === 'completed') {
+            document.getElementById('downloadBtn').hidden = false;
+        }
+
+        // Show regions if available
+        if (job.regions_detected && Object.keys(job.regions_detected).length > 0) {
+            const regionsSection = document.getElementById('regionsSection');
+            regionsSection.hidden = false;
+            let regionsHtml = '<table><thead><tr><th>Class</th><th>Count</th></tr></thead><tbody>';
+            for (const [cls, count] of Object.entries(job.regions_detected)) {
+                regionsHtml += `<tr><td>${cls}</td><td>${count}</td></tr>`;
+            }
+            regionsHtml += '</tbody></table>';
+            document.getElementById('regionsContent').innerHTML = regionsHtml;
+        }
+
+        // Keep polling if not in terminal state
+        if (job.status === 'pending' || job.status === 'processing') {
+            setTimeout(loadJob, 2000);
+        }
+    } catch (err) {
+        document.getElementById('jobDetail').innerHTML = `<p>Error: ${err.message}</p>`;
+    }
+}
+
+document.getElementById('downloadBtn').addEventListener('click', async () => {
+    const resp = await fetch(`/api/jobs/${jobId}/download`, { headers });
+    const data = await resp.json();
+    if (data.download_url) {
+        window.open(data.download_url, '_blank');
+    }
+});
+
+document.getElementById('deleteBtn').addEventListener('click', async () => {
+    if (!confirm('Delete this job and all associated files?')) return;
+    await fetch(`/api/jobs/${jobId}`, { method: 'DELETE', headers });
+    window.location.href = '/';
+});
+
+loadJob();
+</script>
+{% endblock %}

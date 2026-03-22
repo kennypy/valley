@@ -1,0 +1,39 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+.env
+.env.local
+.env.production
+
+*.db
+*.sqlite3
+
+.venv/
+venv/
+env/
+
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Model weights (downloaded at runtime)
+*.pt
+*.pth
+*.onnx
+
+# Temp files
+tmp/
+temp/
+
+# Docker volumes
+pgdata/
+miniodata/
