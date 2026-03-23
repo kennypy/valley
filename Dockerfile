@@ -8,7 +8,9 @@ RUN useradd --create-home --shell /bin/bash valley
 WORKDIR /app
 
 COPY pyproject.toml .
-RUN pip install --no-cache-dir .
+RUN mkdir -p app && touch app/__init__.py && \
+    pip install --no-cache-dir . && \
+    rm -rf app
 
 COPY . .
 RUN chown -R valley:valley /app
