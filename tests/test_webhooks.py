@@ -30,17 +30,22 @@ class TestWebhookCRUD:
         )
         assert response.status_code in (400, 500)
 
-    def test_create_webhook_no_user_secret_needed(self, client):
-        """Webhook creation no longer requires a user-provided secret (system-generated)."""
+    def test_create_webhook_secret_not_required_in_request(self, client):
+        """Webhook secret is system-generated; omitting it should NOT cause a 422 validation error.
+
+        We send invalid events to trigger a 400 before the DB layer — the key
+        assertion is that we do *not* get 422 for a missing ``secret`` field.
+        """
         response = client.post(
             "/api/webhooks",
             json={
                 "url": "https://example.com/hook",
-                "events": ["job.completed"],
+                "events": ["invalid.event"],
+                # no "secret" field — previously this would 422
             },
         )
-        # 400 from SSRF validation (DNS resolution in test env), or 201/500 with DB
-        assert response.status_code in (201, 400, 500)
+        # 400 from invalid event type, NOT 422 from missing secret
+        assert response.status_code == 400
 
 
 class TestWebhookDelivery:
