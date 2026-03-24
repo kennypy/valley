@@ -33,9 +33,7 @@ def _ensure_bucket_sync():
         client.put_bucket_encryption(
             Bucket=settings.S3_BUCKET,
             ServerSideEncryptionConfiguration={
-                "Rules": [
-                    {"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}
-                ]
+                "Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]
             },
         )
     except ClientError:

@@ -3,6 +3,8 @@
 import uuid
 from unittest.mock import MagicMock, patch
 
+from app.crypto import encrypt_secret
+
 
 class TestWebhookCRUD:
     def test_create_webhook_invalid_event(self, client):
@@ -58,7 +60,7 @@ class TestWebhookDelivery:
         mock_webhook = MagicMock()
         mock_webhook.id = uuid.UUID(webhook_id)
         mock_webhook.url = "https://example.com/hook"
-        mock_webhook.secret = "test-secret"
+        mock_webhook.secret = encrypt_secret("test-secret")
 
         mock_job = MagicMock()
         mock_job.id = uuid.UUID(job_id)
@@ -141,7 +143,7 @@ class TestWebhookDelivery:
         mock_webhook = MagicMock()
         mock_webhook.id = uuid.UUID(webhook_id)
         mock_webhook.url = "https://example.com/hook"
-        mock_webhook.secret = "test-secret"
+        mock_webhook.secret = encrypt_secret("test-secret")
 
         mock_session.query.return_value.filter.return_value.one.return_value = mock_webhook
         mock_get_session.return_value = mock_session

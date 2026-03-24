@@ -28,7 +28,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            "img-src 'self' blob:; "
+            f"img-src 'self' blob: {settings.S3_ENDPOINT_URL}; "
+            f"media-src 'self' {settings.S3_ENDPOINT_URL}; "
             "connect-src 'self'"
         )
         return response
@@ -38,11 +39,17 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     """Add a unique request ID to each request for structured logging."""
 
     async def dispatch(self, request: Request, call_next):
+        from app.logging_config import request_id_ctx
+
         request_id = str(uuid.uuid4())[:8]
         request.state.request_id = request_id
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
-        return response
+        token = request_id_ctx.set(request_id)
+        try:
+            response = await call_next(request)
+            response.headers["X-Request-ID"] = request_id
+            return response
+        finally:
+            request_id_ctx.reset(token)
 
 
 async def _run_startup_checks() -> None:

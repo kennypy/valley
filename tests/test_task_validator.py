@@ -80,9 +80,7 @@ class TestValidateTasks:
             with patch("app.compression.task_validator._validate_face_detection", return_value=0.5):
                 orig = np.zeros((10, 10, 3), dtype=np.uint8)
                 comp = np.zeros((10, 10, 3), dtype=np.uint8)
-                result = validate_tasks(
-                    orig, comp, {"ocr_accuracy": 0.9, "face_quality": 0.8}
-                )
+                result = validate_tasks(orig, comp, {"ocr_accuracy": 0.9, "face_quality": 0.8})
                 assert result["ocr_accuracy"]["met"] is True
                 assert result["face_quality"]["met"] is False
 

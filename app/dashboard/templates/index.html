@@ -10,7 +10,7 @@
     <div class="upload-zone" id="uploadZone">
         <p>Drag & drop an image or video here, or click to browse</p>
     </div>
-    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" style="display:none">
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" style="display:none">
     <div id="fileInfo" hidden style="margin-top: 0.5rem; font-size: 0.9em; color: var(--pico-muted-color);"></div>
     <div class="grid" style="margin-top: 1rem;">
         <label>
@@ -48,7 +48,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ csp_nonce }}">
 // Upload zone drag & drop
 const zone = document.getElementById('uploadZone');
 const fileInput = document.getElementById('fileInput');
@@ -59,7 +59,7 @@ let selectedFile = null;
 function showFileInfo(file) {
     const sizeMB = (file.size / 1024 / 1024).toFixed(1);
     const type = file.type || 'unknown';
-    fileInfo.innerHTML = `<strong>${file.name}</strong> &mdash; ${sizeMB} MB &mdash; ${type}`;
+    fileInfo.innerHTML = `<strong>${escapeHtml(file.name)}</strong> &mdash; ${escapeHtml(sizeMB)} MB &mdash; ${escapeHtml(type)}`;
     fileInfo.hidden = false;
 }
 
@@ -199,7 +199,7 @@ async function loadJobs() {
 
             html += `<tr>
                 <td><a href="/jobs/${job.id}">${shortId}...</a></td>
-                <td>${job.original_filename}</td>
+                <td>${escapeHtml(job.original_filename)}</td>
                 <td>${job.media_type}</td>
                 <td>${badge}${progress}</td>
                 <td>${ratio}</td>

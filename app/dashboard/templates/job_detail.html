@@ -35,7 +35,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ csp_nonce }}">
 const jobId = '{{ job_id }}';
 
 async function loadJob() {
@@ -55,20 +55,20 @@ async function loadJob() {
         html += `</div>`;
 
         html += `<table>
-            <tr><td>File</td><td>${job.original_filename}</td></tr>
-            <tr><td>Quality Preset</td><td>${job.quality_preset}</td></tr>
+            <tr><td>File</td><td>${escapeHtml(job.original_filename)}</td></tr>
+            <tr><td>Quality Preset</td><td>${escapeHtml(job.quality_preset)}</td></tr>
             <tr><td>AI Compression</td><td>${job.use_ai_compression ? 'Yes' : 'No'}</td></tr>
             <tr><td>Input Size</td><td>${job.input_size_bytes ? (job.input_size_bytes / 1024).toFixed(1) + ' KB' : '-'}</td></tr>
             <tr><td>Output Size</td><td>${job.output_size_bytes ? (job.output_size_bytes / 1024).toFixed(1) + ' KB' : '-'}</td></tr>`;
 
         if (job.semantic_priorities) {
-            html += `<tr><td>Semantic Priorities</td><td><code>${JSON.stringify(job.semantic_priorities)}</code></td></tr>`;
+            html += `<tr><td>Semantic Priorities</td><td><code>${escapeHtml(JSON.stringify(job.semantic_priorities))}</code></td></tr>`;
         }
         if (job.task_guarantees) {
-            html += `<tr><td>Task Guarantees</td><td><code>${JSON.stringify(job.task_guarantees)}</code></td></tr>`;
+            html += `<tr><td>Task Guarantees</td><td><code>${escapeHtml(JSON.stringify(job.task_guarantees))}</code></td></tr>`;
         }
         if (job.error_message) {
-            html += `<tr><td>Error</td><td style="color: var(--pico-del-color);">${job.error_message}</td></tr>`;
+            html += `<tr><td>Error</td><td style="color: var(--pico-del-color);">${escapeHtml(job.error_message)}</td></tr>`;
         }
         if (job.status === 'processing') {
             html += `<tr><td>Progress</td><td><progress value="${job.progress_pct}" max="100"></progress> ${job.progress_pct}%</td></tr>`;
@@ -95,7 +95,7 @@ async function loadJob() {
             regionsSection.hidden = false;
             let regionsHtml = '<table><thead><tr><th>Class</th><th>Count</th></tr></thead><tbody>';
             for (const [cls, count] of Object.entries(job.regions_detected)) {
-                regionsHtml += `<tr><td>${cls}</td><td>${count}</td></tr>`;
+                regionsHtml += `<tr><td>${escapeHtml(cls)}</td><td>${escapeHtml(String(count))}</td></tr>`;
             }
             regionsHtml += '</tbody></table>';
             document.getElementById('regionsContent').innerHTML = regionsHtml;

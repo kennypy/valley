@@ -76,9 +76,7 @@ def _compute_ssim_distortion(original: np.ndarray, compressed: np.ndarray) -> fl
             gray_comp = compressed
 
         if gray_orig.shape != gray_comp.shape:
-            gray_comp = cv2.resize(
-                gray_comp, (gray_orig.shape[1], gray_orig.shape[0])
-            )
+            gray_comp = cv2.resize(gray_comp, (gray_orig.shape[1], gray_orig.shape[0]))
 
         c1 = 6.5025  # (0.01 * 255)^2
         c2 = 58.5225  # (0.03 * 255)^2
@@ -90,16 +88,10 @@ def _compute_ssim_distortion(original: np.ndarray, compressed: np.ndarray) -> fl
         mu2_sq = mu2 * mu2
         mu1_mu2 = mu1 * mu2
 
-        sigma1_sq = (
-            cv2.GaussianBlur(gray_orig.astype(float) ** 2, (11, 11), 1.5) - mu1_sq
-        )
-        sigma2_sq = (
-            cv2.GaussianBlur(gray_comp.astype(float) ** 2, (11, 11), 1.5) - mu2_sq
-        )
+        sigma1_sq = cv2.GaussianBlur(gray_orig.astype(float) ** 2, (11, 11), 1.5) - mu1_sq
+        sigma2_sq = cv2.GaussianBlur(gray_comp.astype(float) ** 2, (11, 11), 1.5) - mu2_sq
         sigma12 = (
-            cv2.GaussianBlur(
-                gray_orig.astype(float) * gray_comp.astype(float), (11, 11), 1.5
-            )
+            cv2.GaussianBlur(gray_orig.astype(float) * gray_comp.astype(float), (11, 11), 1.5)
             - mu1_mu2
         )
 
@@ -258,9 +250,7 @@ def _interpolate_rd(curve: RegionRDCurve, quality: float) -> tuple[float, float]
         if qualities[i] <= quality <= qualities[i + 1]:
             t = (quality - qualities[i]) / (qualities[i + 1] - qualities[i])
             rate = curve.rates[i] + t * (curve.rates[i + 1] - curve.rates[i])
-            dist = curve.distortions[i] + t * (
-                curve.distortions[i + 1] - curve.distortions[i]
-            )
+            dist = curve.distortions[i] + t * (curve.distortions[i + 1] - curve.distortions[i])
             return rate, dist
 
     return curve.rates[-1], curve.distortions[-1]
@@ -332,8 +322,7 @@ def solve_lagrangian(
 
     if budget_bytes >= max_total_rate:
         logger.info(
-            "BCPRA: Budget (%.0f bytes) exceeds max rate (%.0f bytes). "
-            "Using maximum quality.",
+            "BCPRA: Budget (%.0f bytes) exceeds max rate (%.0f bytes). Using maximum quality.",
             budget_bytes,
             max_total_rate,
         )
@@ -345,9 +334,7 @@ def solve_lagrangian(
 
     # Expand upper bound if needed
     for _ in range(10):
-        qualities_and_rates = [
-            _optimal_quality_for_lambda(c, lam_high) for c in rd_curves
-        ]
+        qualities_and_rates = [_optimal_quality_for_lambda(c, lam_high) for c in rd_curves]
         total_rate = sum(qr[1] for qr in qualities_and_rates)
         if total_rate <= budget_bytes:
             break
@@ -358,9 +345,7 @@ def solve_lagrangian(
 
     for iteration in range(max_iterations):
         lam_mid = (lam_low + lam_high) / 2.0
-        qualities_and_rates = [
-            _optimal_quality_for_lambda(c, lam_mid) for c in rd_curves
-        ]
+        qualities_and_rates = [_optimal_quality_for_lambda(c, lam_mid) for c in rd_curves]
 
         total_rate = sum(qr[1] for qr in qualities_and_rates)
         current_qualities = [qr[0] for qr in qualities_and_rates]
@@ -397,9 +382,7 @@ def build_bcpra_quality_map(
 
     for region, quality in zip(regions, quality_assignments):
         if region.mask is not None and region.mask.shape == (h, w):
-            quality_map = np.where(
-                region.mask & (quality > quality_map), quality, quality_map
-            )
+            quality_map = np.where(region.mask & (quality > quality_map), quality, quality_map)
         else:
             x1, y1, x2, y2 = region.bbox
             x1, y1 = max(0, x1), max(0, y1)
@@ -431,9 +414,9 @@ def allocate_quality_budget(
         probe_regions = regions[: settings.BCPRA_MAX_REGIONS]
 
         # Sort by confidence descending so we keep the most important
-        probe_regions = sorted(
-            probe_regions, key=lambda r: r.confidence, reverse=True
-        )[: settings.BCPRA_MAX_REGIONS]
+        probe_regions = sorted(probe_regions, key=lambda r: r.confidence, reverse=True)[
+            : settings.BCPRA_MAX_REGIONS
+        ]
 
         probe_levels = DEFAULT_PROBE_LEVELS[: settings.BCPRA_PROBE_LEVELS]
 
@@ -446,9 +429,7 @@ def allocate_quality_budget(
         # Build R-D curves for each region
         rd_curves: list[RegionRDCurve] = []
         for i, region in enumerate(probe_regions):
-            curve = probe_region_rd(
-                image, region, i, total_pixels, task_weights, probe_levels
-            )
+            curve = probe_region_rd(image, region, i, total_pixels, task_weights, probe_levels)
             rd_curves.append(curve)
 
         # Build foreground mask for background probing
@@ -468,9 +449,7 @@ def allocate_quality_budget(
         rd_curves.append(bg_curve)
 
         # Solve Lagrangian optimization
-        all_qualities, final_lambda, iterations = solve_lagrangian(
-            rd_curves, target_size_bytes
-        )
+        all_qualities, final_lambda, iterations = solve_lagrangian(rd_curves, target_size_bytes)
 
         if not all_qualities:
             logger.warning("BCPRA: Solver returned empty assignments, using fallback")
@@ -519,8 +498,7 @@ def allocate_quality_budget(
         )
 
         logger.info(
-            "BCPRA: Optimized in %d iterations, λ=%.6f, "
-            "estimated_size=%d bytes (target=%d)",
+            "BCPRA: Optimized in %d iterations, λ=%.6f, estimated_size=%d bytes (target=%d)",
             iterations,
             final_lambda,
             int(estimated_size),

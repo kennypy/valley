@@ -66,6 +66,7 @@ class TestCompressMediaTask:
         assert mock_job.progress_pct == 50
         mock_session.commit.assert_called_once()
 
+
 class TestCleanupTask:
     @patch("app.workers.tasks._get_db_session")
     def test_cleanup_no_expired_jobs(self, mock_get_session):

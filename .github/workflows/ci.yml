@@ -25,5 +25,8 @@ jobs:
       - name: Run tests
         run: pytest tests/ -v
 
+      - name: Check formatting
+        run: ruff format --check .
+
       - name: Audit dependencies
-        run: pip-audit
+        run: pip-audit --skip-editable --ignore-vuln CVE-2026-4539

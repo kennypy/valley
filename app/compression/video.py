@@ -76,13 +76,17 @@ def compress_video(
         # Step 3: Run detection on keyframes
         all_regions = []
         for kf_path in keyframe_paths:
-            kf_img = np.array(__import__("PIL.Image", fromlist=["open"]).open(kf_path).convert("RGB"))
+            kf_img = np.array(
+                __import__("PIL.Image", fromlist=["open"]).open(kf_path).convert("RGB")
+            )
             regions = detect_regions_video_frame(kf_img)
             all_regions.extend(regions)
 
         # Merge and summarize
         regions_summary = summarize_regions(all_regions)
-        logger.info(f"Video regions detected across {len(keyframe_paths)} keyframes: {regions_summary}")
+        logger.info(
+            f"Video regions detected across {len(keyframe_paths)} keyframes: {regions_summary}"
+        )
 
         # Step 4: Build addroi filter from union of all detected regions
         # Deduplicate overlapping regions by keeping unique bboxes
@@ -90,12 +94,15 @@ def compress_video(
         addroi_filter = regions_to_ffmpeg_addroi(unique_regions, quality_preset, width, height)
 
         # Step 5: Encode with FFmpeg
-        _encode_video(input_path, output_path, quality_preset, addroi_filter, duration, progress_callback)
+        _encode_video(
+            input_path, output_path, quality_preset, addroi_filter, duration, progress_callback
+        )
 
         return {"regions_detected": regions_summary}
 
     finally:
         import shutil
+
         shutil.rmtree(keyframes_dir, ignore_errors=True)
 
 
@@ -103,8 +110,10 @@ def _ffprobe(path: Path) -> dict:
     """Get video metadata using ffprobe."""
     cmd = [
         "ffprobe",
-        "-v", "quiet",
-        "-print_format", "json",
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
         "-show_format",
         "-show_streams",
         str(path),
@@ -144,9 +153,12 @@ def _extract_keyframes(input_path: Path, output_dir: Path, fps: int = 1):
     """Extract keyframes at specified FPS."""
     cmd = [
         "ffmpeg",
-        "-i", str(input_path),
-        "-vf", f"fps={fps}",
-        "-q:v", "2",
+        "-i",
+        str(input_path),
+        "-vf",
+        f"fps={fps}",
+        "-q:v",
+        "2",
         str(output_dir / "keyframe_%04d.jpg"),
         "-y",
     ]
@@ -168,12 +180,18 @@ def _encode_video(
 
     cmd = [
         "ffmpeg",
-        "-i", str(input_path),
-        "-c:v", "libx265",
-        "-crf", str(base_crf),
-        "-preset", "medium",
-        "-c:a", "copy",
-        "-progress", "pipe:1",
+        "-i",
+        str(input_path),
+        "-c:v",
+        "libx265",
+        "-crf",
+        str(base_crf),
+        "-preset",
+        "medium",
+        "-c:a",
+        "copy",
+        "-progress",
+        "pipe:1",
         "-y",
         str(output_path),
     ]
@@ -187,6 +205,8 @@ def _encode_video(
 
     logger.info(f"FFmpeg encode: crf={base_crf}, addroi={'yes' if addroi_filter else 'no'}")
 
+    encode_timeout = max(300, int(duration * 10))
+
     process = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
@@ -194,11 +214,16 @@ def _encode_video(
         text=True,
     )
 
-    # Parse progress from FFmpeg output
-    if progress_callback and duration > 0:
-        _monitor_progress(process, duration, progress_callback)
-    else:
+    try:
+        # Parse progress from FFmpeg output
+        if progress_callback and duration > 0:
+            _monitor_progress(process, duration, progress_callback, encode_timeout)
+        else:
+            process.wait(timeout=encode_timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
         process.wait()
+        raise RuntimeError(f"FFmpeg encoding timed out after {encode_timeout}s")
 
     if process.returncode != 0:
         stderr = process.stderr.read() if process.stderr else ""
@@ -209,6 +234,7 @@ def _monitor_progress(
     process: subprocess.Popen,
     duration: float,
     callback: Callable[[int], None],
+    timeout: int = 3600,
 ):
     """Monitor FFmpeg progress output and report percentage."""
     time_pattern = re.compile(r"out_time_us=(\d+)")
@@ -221,7 +247,7 @@ def _monitor_progress(
             pct = min(99, int(time_sec / duration * 100))
             callback(pct)
 
-    process.wait()
+    process.wait(timeout=timeout)
 
 
 def _deduplicate_regions(regions: list) -> list:

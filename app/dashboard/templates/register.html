@@ -41,7 +41,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ csp_nonce }}">
 // Show/hide org name field based on account type
 document.getElementById('regAccountType').addEventListener('change', (e) => {
     document.getElementById('orgNameGroup').hidden = e.target.value !== 'business';

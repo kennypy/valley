@@ -112,9 +112,7 @@ class TestStorageClient:
         from app.storage import _ensure_bucket_sync
 
         mock_client = MagicMock()
-        mock_client.head_bucket.side_effect = ClientError(
-            {"Error": {"Code": "404"}}, "HeadBucket"
-        )
+        mock_client.head_bucket.side_effect = ClientError({"Error": {"Code": "404"}}, "HeadBucket")
         mock_get_client.return_value = mock_client
 
         _ensure_bucket_sync()

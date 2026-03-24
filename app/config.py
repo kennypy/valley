@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     S3_BUCKET: str = "valley-media"
 
     # App
-    ENVIRONMENT: str = "production"
+    ENVIRONMENT: str = "development"
     MAX_UPLOAD_SIZE_MB: int = 500
     SECRET_KEY: str = _INSECURE_SECRET
     JOB_RETENTION_DAYS: int = 30
@@ -82,4 +82,10 @@ if settings.SECRET_KEY == _INSECURE_SECRET:
     logging.getLogger(__name__).warning(
         "SECURITY: SECRET_KEY is using the insecure default value. "
         "Set SECRET_KEY in your .env file or environment."
+    )
+
+if settings.ENVIRONMENT != "development" and not settings.DB_SSLMODE:
+    logging.getLogger(__name__).warning(
+        "SECURITY: DB_SSLMODE is not set. Use DB_SSLMODE=require in production "
+        "to encrypt database connections."
     )

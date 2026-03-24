@@ -93,9 +93,7 @@ def hash_refresh_token(token: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-async def _authenticate_via_jwt(
-    token: str, request: Request, db: AsyncSession
-) -> Optional[User]:
+async def _authenticate_via_jwt(token: str, request: Request, db: AsyncSession) -> Optional[User]:
     """Try to authenticate using a JWT access token. Returns User or None."""
     payload = decode_access_token(token)
     user_id = payload.get("sub")
@@ -121,9 +119,7 @@ async def _authenticate_via_api_key(
 ) -> Optional[User]:
     """Try to authenticate using an API key. Returns User or None."""
     prefix = (
-        _extract_prefix(api_key)
-        if len(api_key) > _KEY_PREFIX_START + _KEY_PREFIX_LEN
-        else None
+        _extract_prefix(api_key) if len(api_key) > _KEY_PREFIX_START + _KEY_PREFIX_LEN else None
     )
 
     if prefix:

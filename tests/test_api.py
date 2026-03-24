@@ -67,9 +67,7 @@ def test_batch_upload_invalid_preset(client):
     """Batch upload with invalid preset should return 400."""
     from io import BytesIO
 
-    files = [
-        ("files", ("test.jpg", BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100), "image/jpeg"))
-    ]
+    files = [("files", ("test.jpg", BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100), "image/jpeg"))]
     response = client.post(
         "/api/jobs/upload/batch",
         files=files,
