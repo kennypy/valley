@@ -112,12 +112,24 @@
          */
         async function authFetch(url, options = {}) {
             const headers = { ...getAuthHeaders(), ...(options.headers || {}) };
+
+            // Auto-attach CSRF token for state-changing requests
+            const method = (options.method || 'GET').toUpperCase();
+            if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method) && !headers['X-CSRF-Token']) {
+                try {
+                    const csrfResp = await fetch('/api/auth/csrf-token');
+                    const csrfData = await csrfResp.json();
+                    headers['X-CSRF-Token'] = csrfData.csrf_token;
+                } catch {}
+            }
+
             let resp = await fetch(url, { ...options, headers });
 
             if (resp.status === 401 && getAccessToken()) {
                 const refreshed = await refreshAccessToken();
                 if (refreshed) {
                     const retryHeaders = { ...getAuthHeaders(), ...(options.headers || {}) };
+                    if (headers['X-CSRF-Token']) retryHeaders['X-CSRF-Token'] = headers['X-CSRF-Token'];
                     resp = await fetch(url, { ...options, headers: retryHeaders });
                 } else {
                     clearAuth();
