@@ -55,8 +55,6 @@ services:
       POSTGRES_USER: valley
       POSTGRES_PASSWORD: valley
       POSTGRES_DB: valley
-    ports:
-      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -70,8 +68,6 @@ services:
   redis:
     image: redis:7-alpine
     command: redis-server --requirepass valley
-    ports:
-      - "127.0.0.1:6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "valley", "ping"]
       interval: 5s
@@ -83,9 +79,6 @@ services:
   minio:
     image: minio/minio
     command: server /data --console-address ":9001"
-    ports:
-      - "127.0.0.1:9002:9000"
-      - "127.0.0.1:9003:9001"
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
