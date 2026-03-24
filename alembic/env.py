@@ -1,12 +1,24 @@
+import os
+import sys
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+# Ensure the project root is on sys.path so `app` is importable
+# when running inside Docker with a volume mount.
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 from app.database import Base
 from app.models import User, ApiKey, Job  # noqa: F401
 
 config = context.config
+
+# Prefer DATABASE_URL_SYNC env var over alembic.ini so the same
+# .env that configures the app also drives migrations.
+if os.environ.get("DATABASE_URL_SYNC"):
+    config.set_main_option("sqlalchemy.url", os.environ["DATABASE_URL_SYNC"])
+
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 

@@ -113,6 +113,7 @@ async def delete_webhook(
     webhook_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _csrf: None = Depends(require_csrf_token),
 ):
     """Delete a webhook."""
     result = await db.execute(

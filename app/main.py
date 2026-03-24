@@ -140,15 +140,16 @@ def create_app() -> FastAPI:
             from app.workers.celery_app import celery_app
 
             result = celery_app.control.ping(timeout=2)
+            import json as _json
+
             if result:
                 return {"status": "ok", "workers": len(result)}
             return Response(
-                content='{"status": "unhealthy", "detail": "No workers responded"}',
+                content=_json.dumps({"status": "unhealthy", "detail": "No workers responded"}),
                 status_code=503,
                 media_type="application/json",
             )
         except Exception as e:
-            import json as _json
 
             return Response(
                 content=_json.dumps({"status": "unhealthy", "detail": str(e)[:200]}),
