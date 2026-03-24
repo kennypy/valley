@@ -107,6 +107,23 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
         return response
 
 
-def metrics_endpoint(_request: Request) -> Response:
-    """Expose Prometheus metrics at /metrics."""
+def metrics_endpoint(request: Request) -> Response:
+    """Expose Prometheus metrics at /metrics.
+
+    When ``METRICS_TOKEN`` is set, callers must supply
+    ``Authorization: Bearer <token>``.  When empty (development),
+    the endpoint is open.
+    """
+    from app.config import settings
+
+    token = settings.METRICS_TOKEN
+    if token:
+        auth = request.headers.get("Authorization", "")
+        if auth != f"Bearer {token}":
+            return Response(
+                content="Unauthorized",
+                status_code=401,
+                media_type="text/plain",
+            )
+
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

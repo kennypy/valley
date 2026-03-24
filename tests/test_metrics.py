@@ -35,3 +35,36 @@ class TestMetricsEndpoint:
         response = client.get("/metrics")
         # /metrics path should not appear in the counter labels
         assert 'endpoint="/metrics"' not in response.text
+
+    def test_metrics_open_when_token_empty(self, client, monkeypatch):
+        """When METRICS_TOKEN is empty (dev default), /metrics is open."""
+        from app import config
+
+        monkeypatch.setattr(config.settings, "METRICS_TOKEN", "")
+        response = client.get("/metrics")
+        assert response.status_code == 200
+
+    def test_metrics_requires_bearer_token(self, client, monkeypatch):
+        """When METRICS_TOKEN is set, requests without it get 401."""
+        from app import config
+
+        monkeypatch.setattr(config.settings, "METRICS_TOKEN", "s3cret-tok3n")
+        response = client.get("/metrics")
+        assert response.status_code == 401
+
+    def test_metrics_wrong_bearer_token(self, client, monkeypatch):
+        """Wrong bearer token returns 401."""
+        from app import config
+
+        monkeypatch.setattr(config.settings, "METRICS_TOKEN", "s3cret-tok3n")
+        response = client.get("/metrics", headers={"Authorization": "Bearer wrong"})
+        assert response.status_code == 401
+
+    def test_metrics_correct_bearer_token(self, client, monkeypatch):
+        """Correct bearer token returns 200."""
+        from app import config
+
+        monkeypatch.setattr(config.settings, "METRICS_TOKEN", "s3cret-tok3n")
+        response = client.get("/metrics", headers={"Authorization": "Bearer s3cret-tok3n"})
+        assert response.status_code == 200
+        assert "valley_http_requests_total" in response.text
