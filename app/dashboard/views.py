@@ -58,3 +58,27 @@ async def setup_page(request: Request):
 async def stats_page(request: Request):
     """Compression statistics dashboard."""
     return templates.TemplateResponse(request, "stats.html", _ctx(request))
+
+
+@dashboard_router.get("/admin", response_class=HTMLResponse)
+async def admin_page(request: Request):
+    """Admin dashboard overview."""
+    return templates.TemplateResponse(
+        request, "admin.html", _ctx(request, csrf_token=generate_csrf_token())
+    )
+
+
+@dashboard_router.get("/admin/users", response_class=HTMLResponse)
+async def admin_users_page(request: Request):
+    """Admin user management page."""
+    return templates.TemplateResponse(
+        request, "admin_users.html", _ctx(request, csrf_token=generate_csrf_token())
+    )
+
+
+@dashboard_router.get("/admin/orgs", response_class=HTMLResponse)
+async def admin_orgs_page(request: Request):
+    """Admin organization management page."""
+    return templates.TemplateResponse(
+        request, "admin_orgs.html", _ctx(request, csrf_token=generate_csrf_token())
+    )

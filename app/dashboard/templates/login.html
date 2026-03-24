@@ -47,6 +47,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 
         if (resp.ok) {
             valleyAuth.storeTokens(data.tokens.access_token, data.tokens.refresh_token);
+            localStorage.setItem('valley_auth_mode', 'session');
             showToast('Login successful', 'success');
             window.location.href = '/';
         } else {
