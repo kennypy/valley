@@ -112,3 +112,40 @@ All HTTP responses must include these headers (enforced via `SecurityHeadersMidd
 - Never log secrets, API keys, passwords, or full credentials
 - Include request IDs (`X-Request-ID`) in log entries for audit trail correlation
 - Log security-relevant events (authentication failures, CSRF rejections, SSRF blocks)
+
+---
+
+## Pre-Push Checklist
+
+Every change MUST pass these checks locally before committing. Do not push code that fails any of these steps.
+
+### 1. Lint and Format
+```bash
+ruff check .
+ruff format --check .
+```
+Run both — `ruff check` catches lint errors, `ruff format --check` catches formatting violations. If format fails, run `ruff format .` to fix, then commit the formatting changes.
+
+### 2. Run Tests
+```bash
+ENVIRONMENT=development python -m pytest tests/ -v
+```
+All tests must pass. When changing behavior that existing tests depend on (e.g., encrypting secrets, changing function signatures), update the corresponding test mocks and fixtures in the same commit.
+
+### 3. Verify CI Configuration
+If modifying `.github/workflows/ci.yml` or `pyproject.toml`:
+- Confirm that any pinned dependency version actually exists on PyPI before committing (e.g., `pip index versions <package>`)
+- Use `pip-audit --skip-editable` since `valley` is an internal package not published to PyPI
+- If a CVE has no patched version available, use `--ignore-vuln <CVE-ID>` rather than pinning a nonexistent version
+- Ensure the CI pipeline includes both `ruff check .` and `ruff format --check .`
+
+### 4. Template and Middleware Changes
+- When passing data from middleware to templates, always pass values explicitly in the template context dict — never rely on `request.state` propagation through `BaseHTTPMiddleware`
+- See `app/dashboard/views.py:_ctx()` for the reference pattern
+- CSP nonces must be passed as `csp_nonce` in the context and referenced as `{{ csp_nonce }}` in templates
+- When adding external origins to CSP (e.g., S3 endpoints), add them to both `img-src` and `media-src` as needed
+
+### 5. Webhook Secret Handling
+- Webhook secrets are encrypted at rest using Fernet symmetric encryption (see `app/crypto.py`)
+- Use `encrypt_secret()` when storing and `decrypt_secret()` when reading for HMAC signing
+- Test mocks that set `mock_webhook.secret` must use `encrypt_secret("...")` not plaintext strings
