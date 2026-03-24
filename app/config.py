@@ -42,6 +42,7 @@ class Settings(BaseSettings):
 
     # Security
     WEBHOOK_ENCRYPTION_KEY: str = ""  # Dedicated key for webhook secrets; falls back to SECRET_KEY
+    METRICS_TOKEN: str = ""  # Bearer token for /metrics; open when empty (development)
     PRESIGNED_URL_EXPIRY: int = 3600  # seconds
     MAX_IMAGE_PIXELS: int = 178_000_000  # Pillow decompression bomb limit
     MAX_VIDEO_DURATION_SEC: int = 3600  # 1 hour
