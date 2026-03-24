@@ -41,6 +41,7 @@ dev = [
     "httpx>=0.27",
     "ruff>=0.5",
     "pip-audit>=2.7",
+    "pygments>=2.20.0",
 ]
 
 [tool.setuptools.packages.find]
