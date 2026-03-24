@@ -48,7 +48,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 // Upload zone drag & drop
 const zone = document.getElementById('uploadZone');
 const fileInput = document.getElementById('fileInput');

@@ -14,6 +14,11 @@ from app.rate_limit import limiter
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        import secrets
+
+        nonce = secrets.token_urlsafe(16)
+        request.state.csp_nonce = nonce
+
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -21,7 +26,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' https://cdn.jsdelivr.net; "
+            f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
             "img-src 'self' blob:; "
             "connect-src 'self'"
@@ -136,12 +141,12 @@ def create_app() -> FastAPI:
     @app.get("/health/worker")
     async def worker_health():
         """Check if Celery workers are responsive."""
+        import json as _json
+
         try:
             from app.workers.celery_app import celery_app
 
             result = celery_app.control.ping(timeout=2)
-            import json as _json
-
             if result:
                 return {"status": "ok", "workers": len(result)}
             return Response(
@@ -150,7 +155,6 @@ def create_app() -> FastAPI:
                 media_type="application/json",
             )
         except Exception as e:
-
             return Response(
                 content=_json.dumps({"status": "unhealthy", "detail": str(e)[:200]}),
                 status_code=503,

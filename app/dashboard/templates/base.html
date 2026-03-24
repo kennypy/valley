@@ -55,7 +55,7 @@
         <small>Valley — Semantic Compression Service</small>
     </footer>
 
-    <script>
+    <script nonce="{{ request.state.csp_nonce }}">
     /**
      * Valley shared auth helper.
      * Provides valleyAuth object with methods for authenticated fetch,
