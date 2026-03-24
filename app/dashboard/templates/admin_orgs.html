@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Manage Organizations{% endblock %}
+
+{% block content %}
+<h1>Organizations</h1>
+
+<table id="orgsTable">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Members</th>
+            <th>Created</th>
+        </tr>
+    </thead>
+    <tbody id="orgsBody">
+        <tr><td colspan="3">Loading...</td></tr>
+    </tbody>
+</table>
+
+<div id="pagination" style="display:flex;gap:1rem;justify-content:center;margin-top:1rem;"></div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+let currentPage = 1;
+const perPage = 20;
+
+async function loadOrgs(page) {
+    currentPage = page;
+    const tbody = document.getElementById('orgsBody');
+    tbody.innerHTML = '<tr><td colspan="3">Loading...</td></tr>';
+
+    try {
+        const resp = await valleyAuth.authFetch('/api/admin/orgs?page=' + encodeURIComponent(page) + '&per_page=' + encodeURIComponent(perPage));
+        if (!resp.ok) {
+            tbody.innerHTML = '<tr><td colspan="3">Failed to load organizations</td></tr>';
+            return;
+        }
+        const data = await resp.json();
+
+        if (data.orgs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3">No organizations found</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.orgs.map(o => {
+            const created = new Date(o.created_at).toLocaleDateString();
+            return '<tr>' +
+                '<td>' + escapeHtml(o.name) + '</td>' +
+                '<td>' + escapeHtml(String(o.member_count)) + '</td>' +
+                '<td>' + escapeHtml(created) + '</td>' +
+            '</tr>';
+        }).join('');
+
+        // Pagination
+        const totalPages = Math.ceil(data.total / perPage);
+        const pag = document.getElementById('pagination');
+        pag.innerHTML = '';
+        if (page > 1) {
+            const prev = document.createElement('button');
+            prev.className = 'outline';
+            prev.textContent = 'Previous';
+            prev.addEventListener('click', () => loadOrgs(page - 1));
+            pag.appendChild(prev);
+        }
+        const info = document.createElement('span');
+        info.textContent = 'Page ' + page + ' of ' + totalPages + ' (' + data.total + ' orgs)';
+        info.style.alignSelf = 'center';
+        pag.appendChild(info);
+        if (page < totalPages) {
+            const next = document.createElement('button');
+            next.className = 'outline';
+            next.textContent = 'Next';
+            next.addEventListener('click', () => loadOrgs(page + 1));
+            pag.appendChild(next);
+        }
+    } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="3">Error: ' + escapeHtml(err.message) + '</td></tr>';
+    }
+}
+
+loadOrgs(1);
+</script>
+{% endblock %}

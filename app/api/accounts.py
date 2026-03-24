@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +36,40 @@ from app.schemas import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+_SECURE_COOKIES = settings.ENVIRONMENT != "development"
+
+
+def _set_auth_cookies(
+    response: JSONResponse,
+    access_token: str,
+    refresh_token: str,
+) -> None:
+    """Set HttpOnly auth cookies on a response."""
+    response.set_cookie(
+        key="valley_access",
+        value=access_token,
+        max_age=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=_SECURE_COOKIES,
+        samesite="lax",
+        path="/",
+    )
+    response.set_cookie(
+        key="valley_refresh",
+        value=refresh_token,
+        max_age=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        httponly=True,
+        secure=_SECURE_COOKIES,
+        samesite="lax",
+        path="/api/auth",
+    )
+
+
+def _clear_auth_cookies(response: JSONResponse) -> None:
+    """Clear auth cookies on a response."""
+    response.delete_cookie("valley_access", path="/")
+    response.delete_cookie("valley_refresh", path="/api/auth")
 
 
 def _build_user_response(user: User, orgs: list | None = None) -> UserResponse:
@@ -132,7 +167,17 @@ async def register(request: Request, body: RegisterRequest, db: AsyncSession = D
         extra={"user_id": str(user.id), "account_type": body.account_type},
     )
 
-    return await _build_auth_response(user, db)
+    auth_resp = await _build_auth_response(user, db)
+    response = JSONResponse(
+        content=auth_resp.model_dump(mode="json"),
+        status_code=201,
+    )
+    _set_auth_cookies(
+        response,
+        auth_resp.tokens.access_token,
+        auth_resp.tokens.refresh_token,
+    )
+    return response
 
 
 @router.post(
@@ -155,7 +200,17 @@ async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
 
     logger.info("User logged in", extra={"user_id": str(user.id)})
-    return await _build_auth_response(user, db)
+    auth_resp = await _build_auth_response(user, db)
+    response = JSONResponse(
+        content=auth_resp.model_dump(mode="json"),
+        status_code=200,
+    )
+    _set_auth_cookies(
+        response,
+        auth_resp.tokens.access_token,
+        auth_resp.tokens.refresh_token,
+    )
+    return response
 
 
 @router.post(
@@ -190,11 +245,14 @@ async def refresh_token(request: Request, body: RefreshRequest, db: AsyncSession
     access_token = create_access_token(stored.user_id)
     _, raw_refresh = await create_refresh_token_for_user(stored.user_id, db)
 
-    return TokenResponse(
+    token_resp = TokenResponse(
         access_token=access_token,
         refresh_token=raw_refresh,
         expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
+    response = JSONResponse(content=token_resp.model_dump(mode="json"))
+    _set_auth_cookies(response, access_token, raw_refresh)
+    return response
 
 
 @router.post(
@@ -204,25 +262,35 @@ async def refresh_token(request: Request, body: RefreshRequest, db: AsyncSession
 @limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def logout(
     request: Request,
-    body: LogoutRequest,
+    body: LogoutRequest | None = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Revoke a refresh token."""
-    token_hash = hash_refresh_token(body.refresh_token)
+    """Revoke a refresh token and clear cookies."""
+    # Accept refresh token from body or cookie
+    raw_token = None
+    if body and body.refresh_token:
+        raw_token = body.refresh_token
+    elif request.cookies.get("valley_refresh"):
+        raw_token = request.cookies["valley_refresh"]
 
-    result = await db.execute(
-        select(RefreshToken).where(
-            RefreshToken.token_hash == token_hash,
-            RefreshToken.user_id == user.id,
-            RefreshToken.is_revoked.is_(False),
+    if raw_token:
+        token_hash = hash_refresh_token(raw_token)
+        result = await db.execute(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == token_hash,
+                RefreshToken.user_id == user.id,
+                RefreshToken.is_revoked.is_(False),
+            )
         )
-    )
-    stored = result.scalar_one_or_none()
+        stored = result.scalar_one_or_none()
+        if stored:
+            stored.is_revoked = True
+            await db.commit()
 
-    if stored:
-        stored.is_revoked = True
-        await db.commit()
+    response = JSONResponse(content=None, status_code=204)
+    _clear_auth_cookies(response)
+    return response
 
 
 @router.get("/me", response_model=UserResponse)

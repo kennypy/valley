@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Manage Users{% endblock %}
+
+{% block content %}
+<h1>Users</h1>
+
+<details>
+    <summary>Create New User</summary>
+    <form id="createUserForm" style="margin-top: 1rem;">
+        <div class="grid">
+            <label>
+                Email
+                <input type="email" id="newUserEmail" required>
+            </label>
+            <label>
+                Password
+                <input type="password" id="newUserPassword" minlength="8" required>
+            </label>
+        </div>
+        <div class="grid">
+            <label>
+                Account Type
+                <select id="newUserAccountType">
+                    <option value="personal">Personal</option>
+                    <option value="business">Business</option>
+                </select>
+            </label>
+            <label>
+                <input type="checkbox" id="newUserAdmin"> Admin
+            </label>
+        </div>
+        <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
+        <button type="submit">Create User</button>
+        <p id="createUserError" style="color: var(--pico-del-color);"></p>
+    </form>
+</details>
+
+<table id="usersTable">
+    <thead>
+        <tr>
+            <th>Email</th>
+            <th>Type</th>
+            <th>Admin</th>
+            <th>API Keys</th>
+            <th>Organizations</th>
+            <th>Created</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody id="usersBody">
+        <tr><td colspan="7">Loading...</td></tr>
+    </tbody>
+</table>
+
+<div id="pagination" style="display:flex;gap:1rem;justify-content:center;margin-top:1rem;"></div>
+
+<!-- Modal for showing generated API key -->
+<dialog id="apiKeyModal">
+    <article>
+        <h3>API Key Created</h3>
+        <p>Copy this key now — it won't be shown again:</p>
+        <pre id="apiKeyDisplay" style="user-select:all;word-break:break-all;"></pre>
+        <button id="closeModal">Close</button>
+    </article>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+let currentPage = 1;
+const perPage = 20;
+
+async function loadUsers(page) {
+    currentPage = page;
+    const tbody = document.getElementById('usersBody');
+    tbody.innerHTML = '<tr><td colspan="7">Loading...</td></tr>';
+
+    try {
+        const resp = await valleyAuth.authFetch('/api/admin/users?page=' + encodeURIComponent(page) + '&per_page=' + encodeURIComponent(perPage));
+        if (!resp.ok) {
+            tbody.innerHTML = '<tr><td colspan="7">Failed to load users</td></tr>';
+            return;
+        }
+        const data = await resp.json();
+
+        if (data.users.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7">No users found</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.users.map(u => {
+            const adminBadge = u.is_admin ? '<span class="badge badge-completed">Admin</span>' : '';
+            const orgs = u.organizations.map(o => escapeHtml(o)).join(', ') || '-';
+            const created = new Date(u.created_at).toLocaleDateString();
+            return '<tr>' +
+                '<td>' + escapeHtml(u.email) + '</td>' +
+                '<td>' + escapeHtml(u.account_type) + '</td>' +
+                '<td>' + adminBadge + '</td>' +
+                '<td>' + escapeHtml(String(u.api_key_count)) + '</td>' +
+                '<td>' + orgs + '</td>' +
+                '<td>' + escapeHtml(created) + '</td>' +
+                '<td>' +
+                    '<button class="outline" data-toggle-admin="' + escapeHtml(u.id) + '" data-is-admin="' + u.is_admin + '">' +
+                        (u.is_admin ? 'Revoke Admin' : 'Make Admin') +
+                    '</button> ' +
+                    '<button class="outline" data-create-key="' + escapeHtml(u.id) + '">+ API Key</button>' +
+                '</td>' +
+            '</tr>';
+        }).join('');
+
+        // Pagination
+        const totalPages = Math.ceil(data.total / perPage);
+        const pag = document.getElementById('pagination');
+        pag.innerHTML = '';
+        if (page > 1) {
+            const prev = document.createElement('button');
+            prev.className = 'outline';
+            prev.textContent = 'Previous';
+            prev.addEventListener('click', () => loadUsers(page - 1));
+            pag.appendChild(prev);
+        }
+        const info = document.createElement('span');
+        info.textContent = 'Page ' + page + ' of ' + totalPages + ' (' + data.total + ' users)';
+        info.style.alignSelf = 'center';
+        pag.appendChild(info);
+        if (page < totalPages) {
+            const next = document.createElement('button');
+            next.className = 'outline';
+            next.textContent = 'Next';
+            next.addEventListener('click', () => loadUsers(page + 1));
+            pag.appendChild(next);
+        }
+    } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="7">Error: ' + escapeHtml(err.message) + '</td></tr>';
+    }
+}
+
+// Toggle admin
+document.getElementById('usersBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-toggle-admin]');
+    if (!btn) return;
+    const userId = btn.dataset.toggleAdmin;
+    const isAdmin = btn.dataset.isAdmin === 'true';
+    btn.setAttribute('aria-busy', 'true');
+    try {
+        const resp = await valleyAuth.authFetch('/api/admin/users/' + encodeURIComponent(userId), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_admin: !isAdmin }),
+        });
+        if (resp.ok) {
+            showToast('User updated', 'success');
+            loadUsers(currentPage);
+        } else {
+            const data = await resp.json();
+            showToast(data.detail || 'Update failed', 'error');
+        }
+    } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+    }
+    btn.removeAttribute('aria-busy');
+});
+
+// Create API key
+document.getElementById('usersBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-create-key]');
+    if (!btn) return;
+    const userId = btn.dataset.createKey;
+    btn.setAttribute('aria-busy', 'true');
+    try {
+        const resp = await valleyAuth.authFetch('/api/admin/users/' + encodeURIComponent(userId) + '/api-keys', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: 'admin-created' }),
+        });
+        if (resp.ok) {
+            const data = await resp.json();
+            document.getElementById('apiKeyDisplay').textContent = data.key;
+            document.getElementById('apiKeyModal').showModal();
+            loadUsers(currentPage);
+        } else {
+            const data = await resp.json();
+            showToast(data.detail || 'Failed to create key', 'error');
+        }
+    } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+    }
+    btn.removeAttribute('aria-busy');
+});
+
+// Close modal
+document.getElementById('closeModal').addEventListener('click', () => {
+    document.getElementById('apiKeyModal').close();
+});
+
+// Create user form
+document.getElementById('createUserForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById('createUserError');
+    errorEl.textContent = '';
+    try {
+        const resp = await valleyAuth.authFetch('/api/admin/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: document.getElementById('newUserEmail').value.trim(),
+                password: document.getElementById('newUserPassword').value,
+                account_type: document.getElementById('newUserAccountType').value,
+                is_admin: document.getElementById('newUserAdmin').checked,
+            }),
+        });
+        if (resp.ok) {
+            showToast('User created', 'success');
+            document.getElementById('createUserForm').reset();
+            loadUsers(1);
+        } else {
+            const data = await resp.json();
+            errorEl.textContent = data.detail || 'Failed to create user';
+        }
+    } catch (err) {
+        errorEl.textContent = 'Error: ' + err.message;
+    }
+});
+
+loadUsers(1);
+</script>
+{% endblock %}

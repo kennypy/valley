@@ -23,6 +23,12 @@ echo "Running database migrations..."
 alembic upgrade head
 echo "Migrations complete."
 
+# Seed dev admin user if no users exist (development only)
+if [ "${ENVIRONMENT}" = "development" ]; then
+    echo "Checking for dev admin seed..."
+    python scripts/seed_dev_admin.py
+fi
+
 # Dev mode: single process with --reload for live code changes
 if [ "${ENVIRONMENT}" = "development" ]; then
     echo "Starting uvicorn in development mode (--reload)..."

@@ -83,6 +83,7 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
 
         if (resp.ok) {
             valleyAuth.storeTokens(data.tokens.access_token, data.tokens.refresh_token);
+            localStorage.setItem('valley_auth_mode', 'session');
             showToast('Account created successfully', 'success');
             window.location.href = '/';
         } else {

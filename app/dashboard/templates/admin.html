@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+
+{% block content %}
+<h1>Admin Dashboard</h1>
+
+<div class="grid">
+    <article class="stat-card" id="userCountCard">
+        <h2>-</h2>
+        <p>Users</p>
+        <a href="/admin/users">Manage Users</a>
+    </article>
+    <article class="stat-card" id="orgCountCard">
+        <h2>-</h2>
+        <p>Organizations</p>
+        <a href="/admin/orgs">Manage Orgs</a>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(async () => {
+    try {
+        const [usersResp, orgsResp] = await Promise.all([
+            valleyAuth.authFetch('/api/admin/users?per_page=1'),
+            valleyAuth.authFetch('/api/admin/orgs?per_page=1'),
+        ]);
+        if (usersResp.ok) {
+            const data = await usersResp.json();
+            document.querySelector('#userCountCard h2').textContent = data.total;
+        }
+        if (orgsResp.ok) {
+            const data = await orgsResp.json();
+            document.querySelector('#orgCountCard h2').textContent = data.total;
+        }
+    } catch (err) {
+        showToast('Failed to load admin stats', 'error');
+    }
+})();
+</script>
+{% endblock %}

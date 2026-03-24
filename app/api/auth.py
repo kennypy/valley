@@ -192,7 +192,16 @@ async def get_current_user(
             return user
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or inactive API key")
 
-    # 3. Neither provided
+    # 3. Try cookie-based JWT
+    access_cookie = request.cookies.get("valley_access")
+    if access_cookie:
+        user = await _authenticate_via_jwt(access_cookie, request, db)
+        if user:
+            request.state.auth_method = "cookie"
+            return user
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired session")
+
+    # 4. Neither provided
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Missing authentication: provide Authorization Bearer token or X-API-Key header",

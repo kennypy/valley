@@ -43,6 +43,7 @@
             <li><a href="/">Jobs</a></li>
             <li><a href="/stats">Stats</a></li>
             <li><a href="/setup">Setup</a></li>
+            <li id="navAdmin" style="display:none"><a href="/admin">Admin</a></li>
             <li id="navAuth"></li>
         </ul>
     </nav>
@@ -65,6 +66,7 @@
         function getAccessToken() { return localStorage.getItem('valley_access_token'); }
         function getRefreshToken() { return localStorage.getItem('valley_refresh_token'); }
         function getApiKey() { return localStorage.getItem('valley_api_key'); }
+        function getAuthMode() { return localStorage.getItem('valley_auth_mode') || ''; }
 
         function storeTokens(access, refresh) {
             localStorage.setItem('valley_access_token', access);
@@ -74,10 +76,11 @@
         function clearAuth() {
             localStorage.removeItem('valley_access_token');
             localStorage.removeItem('valley_refresh_token');
+            localStorage.removeItem('valley_auth_mode');
         }
 
         function isLoggedIn() {
-            return !!(getAccessToken() || getApiKey());
+            return !!(getAccessToken() || getApiKey() || getAuthMode() === 'session');
         }
 
         function getAuthHeaders() {
@@ -85,30 +88,41 @@
             if (token) return { 'Authorization': 'Bearer ' + token };
             const apiKey = getApiKey();
             if (apiKey) return { 'X-API-Key': apiKey };
+            // Cookie auth: no explicit headers needed, browser sends cookies
             return {};
         }
 
         async function refreshAccessToken() {
             const refresh = getRefreshToken();
-            if (!refresh) return false;
+            // For cookie auth, try cookie-based refresh (no body needed)
+            const isCookieAuth = !refresh && getAuthMode() === 'session';
             try {
                 const csrfResp = await fetch('/api/auth/csrf-token');
                 const csrfData = await csrfResp.json();
-                const resp = await fetch('/api/auth/refresh', {
+                const fetchOpts = {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfData.csrf_token },
-                    body: JSON.stringify({ refresh_token: refresh }),
-                });
+                };
+                if (refresh) {
+                    fetchOpts.body = JSON.stringify({ refresh_token: refresh });
+                } else if (isCookieAuth) {
+                    fetchOpts.body = JSON.stringify({});
+                } else {
+                    return false;
+                }
+                const resp = await fetch('/api/auth/refresh', fetchOpts);
                 if (!resp.ok) return false;
                 const data = await resp.json();
-                storeTokens(data.access_token, data.refresh_token);
+                if (data.access_token) {
+                    storeTokens(data.access_token, data.refresh_token);
+                }
                 return true;
             } catch (e) { return false; }
         }
 
         /**
          * Authenticated fetch with automatic token refresh on 401.
-         * Falls back to API key if no JWT tokens.
+         * Supports Bearer JWT, API key, and cookie-based auth.
          */
         async function authFetch(url, options = {}) {
             const headers = { ...getAuthHeaders(), ...(options.headers || {}) };
@@ -125,7 +139,7 @@
 
             let resp = await fetch(url, { ...options, headers });
 
-            if (resp.status === 401 && getAccessToken()) {
+            if (resp.status === 401 && (getAccessToken() || getAuthMode() === 'session')) {
                 const refreshed = await refreshAccessToken();
                 if (refreshed) {
                     const retryHeaders = { ...getAuthHeaders(), ...(options.headers || {}) };
@@ -141,22 +155,36 @@
         }
 
         async function logout() {
-            const refresh = getRefreshToken();
-            if (refresh) {
-                try {
-                    await authFetch('/api/auth/logout', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ refresh_token: refresh }),
-                    });
-                } catch (e) {}
-            }
+            try {
+                await authFetch('/api/auth/logout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({}),
+                });
+            } catch (e) {}
             clearAuth();
             localStorage.removeItem('valley_api_key');
             window.location.href = '/login';
         }
 
-        return { getAccessToken, getRefreshToken, getApiKey, storeTokens, clearAuth, isLoggedIn, getAuthHeaders, refreshAccessToken, authFetch, logout };
+        /**
+         * Check auth state on page load by probing /api/auth/me.
+         * Sets valley_auth_mode='session' if cookie auth is active.
+         * Returns user data or null.
+         */
+        async function checkAuthState() {
+            if (getAccessToken() || getApiKey()) return null;
+            try {
+                const resp = await fetch('/api/auth/me');
+                if (resp.ok) {
+                    localStorage.setItem('valley_auth_mode', 'session');
+                    return await resp.json();
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        return { getAccessToken, getRefreshToken, getApiKey, getAuthMode, storeTokens, clearAuth, isLoggedIn, getAuthHeaders, refreshAccessToken, authFetch, logout, checkAuthState };
     })();
 
     // HTML escaping helper to prevent XSS when inserting dynamic content
@@ -181,16 +209,41 @@
     }
 
     // Update nav auth state
-    (function updateNav() {
+    (async function updateNav() {
         const navAuth = document.getElementById('navAuth');
-        if (valleyAuth.isLoggedIn()) {
+
+        function showLoggedIn(userData) {
             navAuth.innerHTML = '<a href="#" id="logoutLink">Logout</a>';
             document.getElementById('logoutLink').addEventListener('click', (e) => {
                 e.preventDefault();
                 valleyAuth.logout();
             });
+            // Show admin link if user is admin
+            const navAdmin = document.getElementById('navAdmin');
+            if (navAdmin && userData && userData.is_admin) {
+                navAdmin.style.display = '';
+            }
+        }
+
+        if (valleyAuth.isLoggedIn()) {
+            // Fetch user data to check admin status
+            try {
+                const resp = await valleyAuth.authFetch('/api/auth/me');
+                if (resp.ok) {
+                    const userData = await resp.json();
+                    showLoggedIn(userData);
+                    return;
+                }
+            } catch (e) {}
+            showLoggedIn(null);
         } else {
-            navAuth.innerHTML = '<a href="/login">Login</a>';
+            // Check for cookie-based session
+            const userData = await valleyAuth.checkAuthState();
+            if (userData) {
+                showLoggedIn(userData);
+            } else {
+                navAuth.innerHTML = '<a href="/login">Login</a>';
+            }
         }
     })();
     </script>
