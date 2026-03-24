@@ -1,3 +1,6 @@
+# DEVELOPMENT ONLY — Do not use these default credentials in production.
+# Production deployments must set credentials via environment variables.
+# The app will refuse to start with default values when ENVIRONMENT != "development".
 services:
   api:
     build:
