@@ -44,7 +44,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            f"img-src 'self' blob:{s3_img}; "
+            f"img-src 'self'{s3_img}; "
             f"media-src 'self'{s3_media}; "
             "connect-src 'self'"
         )
