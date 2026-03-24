@@ -53,7 +53,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 // Auth status
 const authStatusEl = document.getElementById('authStatus');
 if (valleyAuth.getAccessToken()) {

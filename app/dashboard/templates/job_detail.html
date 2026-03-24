@@ -35,7 +35,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 const jobId = '{{ job_id }}';
 
 async function loadJob() {
