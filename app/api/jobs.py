@@ -11,7 +11,7 @@ from app.api.auth import get_current_user
 from app.config import settings
 from app.csrf import require_csrf_token
 from app.database import get_db
-from app.rate_limit import dynamic_rate_limit, limiter
+from app.rate_limit import limiter
 from app.models import Job, User, Webhook
 from app.schemas import BatchDeleteRequest, BatchDeleteResponse, BatchUploadResponse, JobCreateResponse, JobListResponse, JobResponse
 from app.storage import delete_file_async, generate_presigned_url, upload_fileobj
@@ -33,7 +33,7 @@ def _sanitize_filename(filename: str) -> str:
 
 
 @router.post("/upload", response_model=JobCreateResponse, status_code=status.HTTP_201_CREATED)
-@limiter.limit(dynamic_rate_limit)
+@limiter.limit(settings.RATE_LIMIT_UPLOAD)
 async def upload_file(
     request: Request,
     file: UploadFile = File(...),
@@ -159,7 +159,7 @@ MAX_BATCH_FILES = 10
 
 
 @router.post("/upload/batch", response_model=BatchUploadResponse, status_code=status.HTTP_201_CREATED)
-@limiter.limit(dynamic_rate_limit)
+@limiter.limit(settings.RATE_LIMIT_UPLOAD)
 async def upload_batch(
     request: Request,
     files: list[UploadFile] = File(...),
