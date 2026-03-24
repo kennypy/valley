@@ -12,6 +12,17 @@ from app.config import settings
 from app.rate_limit import limiter
 
 
+def _sanitize_csp_origin(url: str) -> str:
+    """Validate and extract a safe origin for CSP directives."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if parsed.scheme in ("http", "https") and parsed.hostname:
+        port = f":{parsed.port}" if parsed.port else ""
+        return f"{parsed.scheme}://{parsed.hostname}{port}"
+    return ""
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         import secrets
@@ -24,12 +35,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+        s3_origin = _sanitize_csp_origin(settings.S3_ENDPOINT_URL)
+        s3_img = f" {s3_origin}" if s3_origin else ""
+        s3_media = f" {s3_origin}" if s3_origin else ""
+
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            f"img-src 'self' blob: {settings.S3_ENDPOINT_URL}; "
-            f"media-src 'self' {settings.S3_ENDPOINT_URL}; "
+            f"img-src 'self' blob:{s3_img}; "
+            f"media-src 'self'{s3_media}; "
             "connect-src 'self'"
         )
         return response
@@ -41,7 +57,7 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         from app.logging_config import request_id_ctx
 
-        request_id = str(uuid.uuid4())[:8]
+        request_id = str(uuid.uuid4())
         request.state.request_id = request_id
         token = request_id_ctx.set(request_id)
         try:
@@ -97,10 +113,10 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    # Initialize structured logging
+    # Initialize structured logging (JSON in production)
     from app.logging_config import configure_logging
 
-    configure_logging()
+    configure_logging(json_format=settings.ENVIRONMENT != "development")
 
     app = FastAPI(
         title="Valley",

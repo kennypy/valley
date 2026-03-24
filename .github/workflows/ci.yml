@@ -23,7 +23,7 @@ jobs:
         run: ruff check .
 
       - name: Run tests
-        run: pytest tests/ -v
+        run: ENVIRONMENT=development pytest tests/ -v
 
       - name: Check formatting
         run: ruff format --check .

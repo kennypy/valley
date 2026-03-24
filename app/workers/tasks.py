@@ -139,7 +139,7 @@ def compress_media(self, job_id: str):
                 session,
                 job_id,
                 status="failed",
-                error_message=str(exc)[:1000],
+                error_message=str(exc)[:200],
             )
             _dispatch_webhooks(session, job_id, "job.failed")
         except Exception:
@@ -152,7 +152,7 @@ def compress_media(self, job_id: str):
             # Permanently failed — route to dead letter queue
             celery_app.send_task(
                 "app.workers.tasks.handle_dead_letter",
-                args=[job_id, str(exc)[:1000]],
+                args=[job_id, str(exc)[:200]],
                 queue="dead_letter",
             )
 
@@ -358,7 +358,7 @@ def handle_dead_letter(job_id: str, error_message: str):
         job = session.query(Job).filter(Job.id == uuid.UUID(job_id)).one()
         if job.status != "failed":
             job.status = "failed"
-            job.error_message = f"Permanently failed: {error_message}"
+            job.error_message = f"Permanently failed: {error_message}"[:200]
             session.commit()
 
         logger.error(

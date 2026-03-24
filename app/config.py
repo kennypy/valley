@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_UPLOAD: str = "10/minute"
 
     # Security
+    WEBHOOK_ENCRYPTION_KEY: str = ""  # Dedicated key for webhook secrets; falls back to SECRET_KEY
     PRESIGNED_URL_EXPIRY: int = 3600  # seconds
     MAX_IMAGE_PIXELS: int = 178_000_000  # Pillow decompression bomb limit
     MAX_VIDEO_DURATION_SEC: int = 3600  # 1 hour
@@ -67,25 +68,47 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-if settings.SECRET_KEY == _INSECURE_SECRET:
-    if settings.ENVIRONMENT != "development":
+_INSECURE_REDIS_URL = "redis://:valley@localhost:6379/0"
+_INSECURE_S3_ACCESS_KEY = "minioadmin"
+_INSECURE_S3_SECRET_KEY = "minioadmin"
+
+if settings.ENVIRONMENT != "development":
+    # SECRET_KEY
+    if settings.SECRET_KEY == _INSECURE_SECRET:
         raise RuntimeError(
             "SECRET_KEY is set to the insecure default. "
             "Set the SECRET_KEY environment variable before deploying to production, "
             "or set ENVIRONMENT=development to suppress this error."
         )
-    warnings.warn(
-        "SECRET_KEY is set to the insecure default. "
-        "Set the SECRET_KEY environment variable before deploying to production.",
-        stacklevel=1,
-    )
-    logging.getLogger(__name__).warning(
-        "SECURITY: SECRET_KEY is using the insecure default value. "
-        "Set SECRET_KEY in your .env file or environment."
-    )
-
-if settings.ENVIRONMENT != "development" and not settings.DB_SSLMODE:
-    logging.getLogger(__name__).warning(
-        "SECURITY: DB_SSLMODE is not set. Use DB_SSLMODE=require in production "
-        "to encrypt database connections."
-    )
+    # Redis credentials
+    if settings.REDIS_URL == _INSECURE_REDIS_URL:
+        raise RuntimeError(
+            "REDIS_URL is set to the insecure default. "
+            "Set the REDIS_URL environment variable with a strong password."
+        )
+    # S3 credentials
+    if (
+        settings.S3_ACCESS_KEY == _INSECURE_S3_ACCESS_KEY
+        or settings.S3_SECRET_KEY == _INSECURE_S3_SECRET_KEY
+    ):
+        raise RuntimeError(
+            "S3_ACCESS_KEY / S3_SECRET_KEY are set to insecure defaults. "
+            "Set proper S3 credentials for production."
+        )
+    # DB SSL
+    if not settings.DB_SSLMODE:
+        raise RuntimeError(
+            "DB_SSLMODE is not set. Use DB_SSLMODE=require in production "
+            "to encrypt database connections."
+        )
+else:
+    if settings.SECRET_KEY == _INSECURE_SECRET:
+        warnings.warn(
+            "SECRET_KEY is set to the insecure default. "
+            "Set the SECRET_KEY environment variable before deploying to production.",
+            stacklevel=1,
+        )
+        logging.getLogger(__name__).warning(
+            "SECURITY: SECRET_KEY is using the insecure default value. "
+            "Set SECRET_KEY in your .env file or environment."
+        )

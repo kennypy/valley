@@ -73,13 +73,22 @@ async def upload_file(
     if target_compression_ratio is not None and target_compression_ratio <= 1.0:
         raise HTTPException(400, "target_compression_ratio must be greater than 1.0")
 
-    # Parse optional JSON params
+    # Parse and validate optional JSON params
     parsed_priorities = None
     if semantic_priorities:
         try:
             parsed_priorities = json.loads(semantic_priorities)
         except json.JSONDecodeError:
             raise HTTPException(400, "semantic_priorities must be valid JSON")
+        if not isinstance(parsed_priorities, dict):
+            raise HTTPException(400, "semantic_priorities must be a JSON object")
+        if len(parsed_priorities) > 50:
+            raise HTTPException(400, "semantic_priorities must have at most 50 entries")
+        for k, v in parsed_priorities.items():
+            if not isinstance(k, str) or not isinstance(v, (int, float)):
+                raise HTTPException(
+                    400, "semantic_priorities must map string keys to numeric values"
+                )
 
     parsed_guarantees = None
     if task_guarantees:
@@ -87,6 +96,13 @@ async def upload_file(
             parsed_guarantees = json.loads(task_guarantees)
         except json.JSONDecodeError:
             raise HTTPException(400, "task_guarantees must be valid JSON")
+        if not isinstance(parsed_guarantees, dict):
+            raise HTTPException(400, "task_guarantees must be a JSON object")
+        if len(parsed_guarantees) > 50:
+            raise HTTPException(400, "task_guarantees must have at most 50 entries")
+        for k, v in parsed_guarantees.items():
+            if not isinstance(k, str) or not isinstance(v, (int, float)):
+                raise HTTPException(400, "task_guarantees must map string keys to numeric values")
 
     # Read file header for MIME detection (first 8KB)
     header = await file.read(8192)
@@ -214,6 +230,15 @@ async def upload_batch(
             parsed_priorities = json.loads(semantic_priorities)
         except json.JSONDecodeError:
             raise HTTPException(400, "semantic_priorities must be valid JSON")
+        if not isinstance(parsed_priorities, dict):
+            raise HTTPException(400, "semantic_priorities must be a JSON object")
+        if len(parsed_priorities) > 50:
+            raise HTTPException(400, "semantic_priorities must have at most 50 entries")
+        for k, v in parsed_priorities.items():
+            if not isinstance(k, str) or not isinstance(v, (int, float)):
+                raise HTTPException(
+                    400, "semantic_priorities must map string keys to numeric values"
+                )
 
     parsed_guarantees = None
     if task_guarantees:
@@ -221,6 +246,13 @@ async def upload_batch(
             parsed_guarantees = json.loads(task_guarantees)
         except json.JSONDecodeError:
             raise HTTPException(400, "task_guarantees must be valid JSON")
+        if not isinstance(parsed_guarantees, dict):
+            raise HTTPException(400, "task_guarantees must be a JSON object")
+        if len(parsed_guarantees) > 50:
+            raise HTTPException(400, "task_guarantees must have at most 50 entries")
+        for k, v in parsed_guarantees.items():
+            if not isinstance(k, str) or not isinstance(v, (int, float)):
+                raise HTTPException(400, "task_guarantees must map string keys to numeric values")
 
     created_jobs = []
     uploaded_s3_keys = []

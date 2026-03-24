@@ -136,7 +136,6 @@ class WebhookCreate(BaseModel):
     events: list[str] = Field(
         description='Event types to subscribe to, e.g. ["job.completed", "job.failed"]'
     )
-    secret: str = Field(min_length=8, max_length=255)
 
 
 class WebhookResponse(BaseModel):
@@ -145,6 +144,19 @@ class WebhookResponse(BaseModel):
     events: list[str]
     is_active: bool
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class WebhookCreateResponse(BaseModel):
+    """Response returned when creating a webhook, includes the generated secret (shown once)."""
+
+    id: uuid.UUID
+    url: str
+    events: list[str]
+    is_active: bool
+    created_at: datetime
+    secret: str  # Only returned on creation
 
     model_config = {"from_attributes": True}
 

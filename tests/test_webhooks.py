@@ -14,7 +14,6 @@ class TestWebhookCRUD:
             json={
                 "url": "https://example.com/hook",
                 "events": ["invalid.event"],
-                "secret": "my-secret-key-123",
             },
         )
         # Should get 400 for invalid event type (or 500 if DB mock is missing)
@@ -27,22 +26,26 @@ class TestWebhookCRUD:
             json={
                 "url": "https://example.com/hook",
                 "events": [],
-                "secret": "my-secret-key-123",
             },
         )
         assert response.status_code in (400, 500)
 
-    def test_create_webhook_short_secret(self, client):
-        """Secret shorter than 8 chars should return 422 (validation error)."""
+    def test_create_webhook_secret_not_required_in_request(self, client):
+        """Webhook secret is system-generated; omitting it should NOT cause a 422 validation error.
+
+        We send invalid events to trigger a 400 before the DB layer — the key
+        assertion is that we do *not* get 422 for a missing ``secret`` field.
+        """
         response = client.post(
             "/api/webhooks",
             json={
                 "url": "https://example.com/hook",
-                "events": ["job.completed"],
-                "secret": "short",
+                "events": ["invalid.event"],
+                # no "secret" field — previously this would 422
             },
         )
-        assert response.status_code == 422
+        # 400 from invalid event type, NOT 422 from missing secret
+        assert response.status_code == 400
 
 
 class TestWebhookDelivery:
