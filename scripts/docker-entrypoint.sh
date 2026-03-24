@@ -23,7 +23,17 @@ echo "Running database migrations..."
 alembic upgrade head
 echo "Migrations complete."
 
-# Calculate worker count (2 * CPU cores + 1, capped at 8)
+# Dev mode: single process with --reload for live code changes
+if [ "${ENVIRONMENT}" = "development" ]; then
+    echo "Starting uvicorn in development mode (--reload)..."
+    exec uvicorn app.main:app \
+        --host 0.0.0.0 \
+        --port 8000 \
+        --reload \
+        --log-level info
+fi
+
+# Production mode: multi-worker
 if [ -z "$WEB_CONCURRENCY" ]; then
     CPU_COUNT=$(nproc 2>/dev/null || echo 2)
     WEB_CONCURRENCY=$(( CPU_COUNT * 2 + 1 ))
