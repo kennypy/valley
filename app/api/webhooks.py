@@ -66,7 +66,10 @@ async def create_webhook(
     """Register a webhook to receive job event notifications."""
     invalid = set(body.events) - VALID_EVENTS
     if invalid:
-        raise HTTPException(400, f"Invalid event types: {', '.join(sorted(invalid))}. Valid: {', '.join(sorted(VALID_EVENTS))}")
+        raise HTTPException(
+            400,
+            f"Invalid event types: {', '.join(sorted(invalid))}. Valid: {', '.join(sorted(VALID_EVENTS))}",
+        )
 
     if not body.events:
         raise HTTPException(400, "At least one event type is required")

@@ -3,7 +3,17 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    JSON, DateTime, Float, Index, Integer, String, Text, Boolean, ForeignKey, UniqueConstraint, func,
+    JSON,
+    DateTime,
+    Float,
+    Index,
+    Integer,
+    String,
+    Text,
+    Boolean,
+    ForeignKey,
+    UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -30,9 +40,7 @@ class User(Base):
 
 class ApiKey(Base):
     __tablename__ = "api_keys"
-    __table_args__ = (
-        Index("ix_api_keys_prefix_active", "key_prefix", "is_active"),
-    )
+    __table_args__ = (Index("ix_api_keys_prefix_active", "key_prefix", "is_active"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))

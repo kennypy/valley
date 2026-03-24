@@ -84,9 +84,7 @@ def compress_media(self, job_id: str):
                 input_path=input_path,
                 output_path=output_path,
                 quality_preset=job.quality_preset,
-                progress_callback=lambda pct: _update_job(
-                    session, job_id, progress_pct=pct
-                ),
+                progress_callback=lambda pct: _update_job(session, job_id, progress_pct=pct),
             )
 
         # Compute results before S3 upload
@@ -226,9 +224,7 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
         from app.crypto import decrypt_secret
 
         signing_key = decrypt_secret(wh.secret)
-        signature = hmac.new(
-            signing_key.encode(), payload.encode(), hashlib.sha256
-        ).hexdigest()
+        signature = hmac.new(signing_key.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
         # Re-validate URL at delivery time to defend against DNS rebinding
         from app.api.webhooks import validate_webhook_url
@@ -304,9 +300,7 @@ def deliver_webhook_test(self, webhook_id: str):
         from app.crypto import decrypt_secret
 
         signing_key = decrypt_secret(wh.secret)
-        signature = hmac.new(
-            signing_key.encode(), payload.encode(), hashlib.sha256
-        ).hexdigest()
+        signature = hmac.new(signing_key.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
         # Re-validate URL at delivery time to defend against DNS rebinding
         from app.api.webhooks import validate_webhook_url
@@ -459,9 +453,7 @@ def cleanup_expired_jobs():
             deleted += 1
 
         session.commit()
-        logger.info(
-            f"Cleaned up {deleted} expired jobs, reclaimed {bytes_reclaimed} bytes"
-        )
+        logger.info(f"Cleaned up {deleted} expired jobs, reclaimed {bytes_reclaimed} bytes")
         return {"deleted": deleted, "bytes_reclaimed": bytes_reclaimed}
     except Exception as e:
         session.rollback()

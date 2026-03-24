@@ -36,11 +36,7 @@ def main():
     session = SyncSessionLocal()
 
     try:
-        expired_jobs = (
-            session.query(Job)
-            .filter(Job.created_at < cutoff)
-            .all()
-        )
+        expired_jobs = session.query(Job).filter(Job.created_at < cutoff).all()
 
         if not expired_jobs:
             print(f"No jobs older than {args.days} days found.")

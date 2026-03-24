@@ -48,9 +48,7 @@ class TestFfprobe:
                 }
             ],
         }
-        mock_run.return_value = MagicMock(
-            returncode=0, stdout=json.dumps(probe_output)
-        )
+        mock_run.return_value = MagicMock(returncode=0, stdout=json.dumps(probe_output))
 
         result = _ffprobe(Path("/fake/video.mp4"))
 
@@ -72,9 +70,7 @@ class TestFfprobe:
             "format": {"duration": "10.0"},
             "streams": [{"codec_type": "audio"}],
         }
-        mock_run.return_value = MagicMock(
-            returncode=0, stdout=json.dumps(probe_output)
-        )
+        mock_run.return_value = MagicMock(returncode=0, stdout=json.dumps(probe_output))
         result = _ffprobe(Path("/fake/audio.mp4"))
         assert result["duration"] == "10.0"
         assert "width" not in result  # No video stream found
@@ -107,9 +103,7 @@ class TestEncodeVideo:
         proc.wait.return_value = None
         mock_popen.return_value = proc
 
-        _encode_video(
-            Path("/in.mp4"), Path("/out.mp4"), "medium", "", 60.0, None
-        )
+        _encode_video(Path("/in.mp4"), Path("/out.mp4"), "medium", "", 60.0, None)
 
         cmd = mock_popen.call_args[0][0]
         assert "-vf" not in cmd
@@ -125,9 +119,7 @@ class TestEncodeVideo:
         mock_popen.return_value = proc
 
         addroi = "addroi=x=0:y=0:w=100:h=100:qoffset=-3/10"
-        _encode_video(
-            Path("/in.mp4"), Path("/out.mp4"), "high", addroi, 60.0, None
-        )
+        _encode_video(Path("/in.mp4"), Path("/out.mp4"), "high", addroi, 60.0, None)
 
         cmd = mock_popen.call_args[0][0]
         assert "-vf" in cmd
@@ -145,12 +137,12 @@ class TestEncodeVideo:
         mock_popen.return_value = proc
 
         for preset, expected_crf in CRF_PRESETS.items():
-            _encode_video(
-                Path("/in.mp4"), Path("/out.mp4"), preset, "", 60.0, None
-            )
+            _encode_video(Path("/in.mp4"), Path("/out.mp4"), preset, "", 60.0, None)
             cmd = mock_popen.call_args[0][0]
             idx = cmd.index("-crf")
-            assert cmd[idx + 1] == str(expected_crf), f"Preset {preset} should use CRF {expected_crf}"
+            assert cmd[idx + 1] == str(expected_crf), (
+                f"Preset {preset} should use CRF {expected_crf}"
+            )
 
     @patch("app.compression.video.subprocess.Popen")
     def test_unknown_preset_defaults_to_28(self, mock_popen):
@@ -159,9 +151,7 @@ class TestEncodeVideo:
         proc.wait.return_value = None
         mock_popen.return_value = proc
 
-        _encode_video(
-            Path("/in.mp4"), Path("/out.mp4"), "unknown", "", 60.0, None
-        )
+        _encode_video(Path("/in.mp4"), Path("/out.mp4"), "unknown", "", 60.0, None)
         cmd = mock_popen.call_args[0][0]
         idx = cmd.index("-crf")
         assert cmd[idx + 1] == "28"
@@ -175,21 +165,21 @@ class TestEncodeVideo:
         mock_popen.return_value = proc
 
         with pytest.raises(RuntimeError, match="FFmpeg encoding failed"):
-            _encode_video(
-                Path("/in.mp4"), Path("/out.mp4"), "medium", "", 60.0, None
-            )
+            _encode_video(Path("/in.mp4"), Path("/out.mp4"), "medium", "", 60.0, None)
 
 
 class TestMonitorProgress:
     def test_progress_parsing(self):
         proc = MagicMock()
         # Simulate FFmpeg progress output
-        proc.stdout = iter([
-            "frame=10\n",
-            "out_time_us=30000000\n",  # 30s
-            "frame=20\n",
-            "out_time_us=60000000\n",  # 60s
-        ])
+        proc.stdout = iter(
+            [
+                "frame=10\n",
+                "out_time_us=30000000\n",  # 30s
+                "frame=20\n",
+                "out_time_us=60000000\n",  # 60s
+            ]
+        )
         proc.wait.return_value = None
 
         callback = MagicMock()
@@ -240,7 +230,9 @@ class TestCompressVideo:
     @patch("app.compression.video._extract_keyframes")
     @patch("app.compression.video._ffprobe")
     @patch("app.compression.video.tempfile.mkdtemp")
-    def test_too_long_raises(self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_encode, mock_rmtree):
+    def test_too_long_raises(
+        self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_encode, mock_rmtree
+    ):
         mock_mkdtemp.return_value = "/tmp/kf"
         mock_ffprobe.return_value = {"duration": "99999", "width": 1920, "height": 1080}
 
@@ -252,7 +244,9 @@ class TestCompressVideo:
     @patch("app.compression.video._extract_keyframes")
     @patch("app.compression.video._ffprobe")
     @patch("app.compression.video.tempfile.mkdtemp")
-    def test_too_high_resolution_raises(self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_encode, mock_rmtree):
+    def test_too_high_resolution_raises(
+        self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_encode, mock_rmtree
+    ):
         mock_mkdtemp.return_value = "/tmp/kf"
         mock_ffprobe.return_value = {"duration": "60", "width": 10000, "height": 5000}
 
@@ -264,7 +258,9 @@ class TestCompressVideo:
     @patch("app.compression.video._extract_keyframes")
     @patch("app.compression.video._ffprobe")
     @patch("app.compression.video.tempfile.mkdtemp")
-    def test_no_keyframes_compresses_without_roi(self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_encode, mock_rmtree):
+    def test_no_keyframes_compresses_without_roi(
+        self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_encode, mock_rmtree
+    ):
         mock_mkdtemp.return_value = "/tmp/kf"
         mock_ffprobe.return_value = {"duration": "60", "width": 1920, "height": 1080}
 
@@ -279,14 +275,25 @@ class TestCompressVideo:
 
     @patch("shutil.rmtree")
     @patch("app.compression.video._encode_video")
-    @patch("app.compression.video.regions_to_ffmpeg_addroi", return_value="addroi=x=0:y=0:w=100:h=100:qoffset=-3/10")
+    @patch(
+        "app.compression.video.regions_to_ffmpeg_addroi",
+        return_value="addroi=x=0:y=0:w=100:h=100:qoffset=-3/10",
+    )
     @patch("app.compression.video.summarize_regions", return_value={"person": 1})
     @patch("app.compression.video.detect_regions_video_frame")
     @patch("app.compression.video._extract_keyframes")
     @patch("app.compression.video._ffprobe")
     @patch("app.compression.video.tempfile.mkdtemp")
     def test_full_pipeline_with_regions(
-        self, mock_mkdtemp, mock_ffprobe, mock_extract, mock_detect, mock_summarize, mock_addroi, mock_encode, mock_rmtree
+        self,
+        mock_mkdtemp,
+        mock_ffprobe,
+        mock_extract,
+        mock_detect,
+        mock_summarize,
+        mock_addroi,
+        mock_encode,
+        mock_rmtree,
     ):
         mock_mkdtemp.return_value = "/tmp/kf"
         mock_ffprobe.return_value = {"duration": "60", "width": 1920, "height": 1080}
@@ -306,7 +313,9 @@ class TestCompressVideo:
                 with patch("app.compression.video.np.array", return_value=MagicMock()):
                     mock_pil_image = MagicMock()
                     mock_pil_image.open.return_value.convert.return_value = MagicMock()
-                    with patch.dict("sys.modules", {"PIL.Image": mock_pil_image, "PIL": MagicMock()}):
+                    with patch.dict(
+                        "sys.modules", {"PIL.Image": mock_pil_image, "PIL": MagicMock()}
+                    ):
                         result = compress_video(Path("/in.mp4"), Path("/out.mp4"), "medium")
 
         assert result == {"regions_detected": {"person": 1}}

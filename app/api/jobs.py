@@ -12,7 +12,14 @@ from app.csrf import require_csrf_token
 from app.database import get_db
 from app.rate_limit import limiter
 from app.models import Job, User, Webhook
-from app.schemas import BatchDeleteRequest, BatchDeleteResponse, BatchUploadResponse, JobCreateResponse, JobListResponse, JobResponse
+from app.schemas import (
+    BatchDeleteRequest,
+    BatchDeleteResponse,
+    BatchUploadResponse,
+    JobCreateResponse,
+    JobListResponse,
+    JobResponse,
+)
 from app.storage import delete_file_async, generate_presigned_url, upload_fileobj
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -58,7 +65,9 @@ async def upload_file(
 
     # Validate BCPRA parameters
     if target_size_bytes is not None and target_compression_ratio is not None:
-        raise HTTPException(400, "Specify only one of target_size_bytes or target_compression_ratio")
+        raise HTTPException(
+            400, "Specify only one of target_size_bytes or target_compression_ratio"
+        )
     if target_size_bytes is not None and target_size_bytes < 1024:
         raise HTTPException(400, "target_size_bytes must be at least 1024")
     if target_compression_ratio is not None and target_compression_ratio <= 1.0:
@@ -88,8 +97,7 @@ async def upload_file(
     if detected_mime not in ALLOWED_TYPES:
         raise HTTPException(
             400,
-            f"Unsupported file type: {detected_mime}. "
-            f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
+            f"Unsupported file type: {detected_mime}. Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
         )
 
     # Check file size by reading in chunks (avoids loading entire file into memory)
@@ -159,7 +167,9 @@ async def upload_file(
 MAX_BATCH_FILES = 10
 
 
-@router.post("/upload/batch", response_model=BatchUploadResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload/batch", response_model=BatchUploadResponse, status_code=status.HTTP_201_CREATED
+)
 @limiter.limit(settings.RATE_LIMIT_UPLOAD)
 async def upload_batch(
     request: Request,
@@ -190,7 +200,9 @@ async def upload_batch(
         raise HTTPException(400, "priority must be between 1 and 10")
 
     if target_size_bytes is not None and target_compression_ratio is not None:
-        raise HTTPException(400, "Specify only one of target_size_bytes or target_compression_ratio")
+        raise HTTPException(
+            400, "Specify only one of target_size_bytes or target_compression_ratio"
+        )
     if target_size_bytes is not None and target_size_bytes < 1024:
         raise HTTPException(400, "target_size_bytes must be at least 1024")
     if target_compression_ratio is not None and target_compression_ratio <= 1.0:
@@ -237,7 +249,10 @@ async def upload_batch(
                     break
                 file_size += len(chunk)
                 if file_size > max_bytes:
-                    raise HTTPException(400, f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+                    raise HTTPException(
+                        400,
+                        f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB",
+                    )
 
             media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
             safe_filename = _sanitize_filename(file.filename or "upload")

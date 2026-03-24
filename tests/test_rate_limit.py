@@ -56,6 +56,7 @@ class TestDynamicRateLimit:
         request.state = MagicMock(spec=[])
         result = dynamic_rate_limit(request)
         from app.config import settings
+
         assert result == settings.RATE_LIMIT_DEFAULT
 
     def test_returns_default_when_state_is_none(self):
@@ -63,4 +64,5 @@ class TestDynamicRateLimit:
         request.state.api_key_rate_limit = None
         result = dynamic_rate_limit(request)
         from app.config import settings
+
         assert result == settings.RATE_LIMIT_DEFAULT

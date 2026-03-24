@@ -127,17 +127,21 @@ def test_stats_recent_returns_jobs(client):
     mock_job.created_at = datetime(2026, 1, 1)
 
     # Configure model_config for pydantic serialization
-    mock_job.__class__ = type("Job", (), {
-        "__dict__": {
-            "id": mock_job.id,
-            "media_type": "image",
-            "compression_ratio": 2.5,
-            "input_size_bytes": 10000,
-            "output_size_bytes": 4000,
-            "processing_time_sec": 1.5,
-            "created_at": datetime(2026, 1, 1),
-        }
-    })
+    mock_job.__class__ = type(
+        "Job",
+        (),
+        {
+            "__dict__": {
+                "id": mock_job.id,
+                "media_type": "image",
+                "compression_ratio": 2.5,
+                "input_size_bytes": 10000,
+                "output_size_bytes": 4000,
+                "processing_time_sec": 1.5,
+                "created_at": datetime(2026, 1, 1),
+            }
+        },
+    )
 
     mock_db = AsyncMock()
     mock_result = MagicMock()

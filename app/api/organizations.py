@@ -200,7 +200,9 @@ async def update_member_role(
     # Prevent demoting the last admin
     if membership.role == "admin" and body.role == "member":
         admin_count = await db.execute(
-            select(func.count()).select_from(OrganizationMembership).where(
+            select(func.count())
+            .select_from(OrganizationMembership)
+            .where(
                 OrganizationMembership.organization_id == org_id,
                 OrganizationMembership.role == "admin",
             )
@@ -266,7 +268,9 @@ async def remove_member(
     # Prevent removing the last admin
     if membership.role == "admin":
         admin_count = await db.execute(
-            select(func.count()).select_from(OrganizationMembership).where(
+            select(func.count())
+            .select_from(OrganizationMembership)
+            .where(
                 OrganizationMembership.organization_id == org_id,
                 OrganizationMembership.role == "admin",
             )
@@ -281,7 +285,9 @@ async def remove_member(
 
     # If user has no remaining memberships, revert to personal
     remaining = await db.execute(
-        select(func.count()).select_from(OrganizationMembership).where(
+        select(func.count())
+        .select_from(OrganizationMembership)
+        .where(
             OrganizationMembership.user_id == member_user_id,
             OrganizationMembership.id != membership.id,
         )

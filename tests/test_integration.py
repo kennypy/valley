@@ -55,11 +55,30 @@ class TestUploadFlow:
     def test_upload_valid_jpeg(self, client):
         """Upload a valid JPEG → job should be created."""
         # Create a minimal valid JPEG (starts with FF D8 FF)
-        jpeg_header = bytes([
-            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46,
-            0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
-            0x00, 0x01, 0x00, 0x00,
-        ])
+        jpeg_header = bytes(
+            [
+                0xFF,
+                0xD8,
+                0xFF,
+                0xE0,
+                0x00,
+                0x10,
+                0x4A,
+                0x46,
+                0x49,
+                0x46,
+                0x00,
+                0x01,
+                0x01,
+                0x00,
+                0x00,
+                0x01,
+                0x00,
+                0x01,
+                0x00,
+                0x00,
+            ]
+        )
         fake_jpeg = jpeg_header + b"\x00" * 200
 
         with patch("app.api.jobs.upload_fileobj", new_callable=AsyncMock) as mock_upload:
@@ -71,6 +90,7 @@ class TestUploadFlow:
                     yield mock_session
 
                 from app.database import get_db as orig_get_db
+
                 client.app.dependency_overrides[orig_get_db] = override_db
 
                 with patch("app.workers.celery_app.celery_app.send_task") as mock_task:

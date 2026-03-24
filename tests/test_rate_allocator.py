@@ -60,7 +60,10 @@ class TestProbeRegionRD:
             confidence=0.9,
         )
         curve = probe_region_rd(
-            image, region, 0, 10000,
+            image,
+            region,
+            0,
+            10000,
             probe_levels=[0.0, 0.5, 1.0],
         )
         assert len(curve.rates) == 3
@@ -78,7 +81,10 @@ class TestProbeRegionRD:
             confidence=0.9,
         )
         curve = probe_region_rd(
-            image, region, 0, 10000,
+            image,
+            region,
+            0,
+            10000,
             probe_levels=[0.0, 0.5, 1.0],
         )
         # Distortions should be non-increasing
@@ -94,7 +100,10 @@ class TestProbeRegionRD:
             confidence=0.9,
         )
         curve = probe_region_rd(
-            image, region, 0, 10000,
+            image,
+            region,
+            0,
+            10000,
             probe_levels=[0.0, 0.5, 1.0],
         )
         assert curve.pixel_count == 0
@@ -174,14 +183,10 @@ class TestLagrangianSolver:
             self._make_curve([50, 150, 300], [0.9, 0.5, 0.2]),
         ]
         budget = 500
-        qualities, lam, iters = solve_lagrangian(
-            curves, budget, max_iterations=30, tolerance=0.1
-        )
+        qualities, lam, iters = solve_lagrangian(curves, budget, max_iterations=30, tolerance=0.1)
         assert len(qualities) == 2
         # Total estimated rate should be near budget
-        total_rate = sum(
-            _interpolate_rd(c, q)[0] for c, q in zip(curves, qualities)
-        )
+        total_rate = sum(_interpolate_rd(c, q)[0] for c, q in zip(curves, qualities))
         assert total_rate <= budget * 1.1
 
     def test_budget_too_small_returns_min_quality(self):
@@ -344,10 +349,15 @@ class TestBCPRAImageIntegration:
         output_path = tmp_path / "out.webp"
         output_path.write_bytes(b"\x00" * 4500)
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)
+        ):
             result = compress_image(
-                Path("/in.jpg"), output_path, "medium",
-                use_ai=False, target_size_bytes=5000,
+                Path("/in.jpg"),
+                output_path,
+                "medium",
+                use_ai=False,
+                target_size_bytes=5000,
             )
 
         mock_bcpra.assert_called_once()
@@ -368,9 +378,13 @@ class TestBCPRAImageIntegration:
         mock_pil.open.return_value = mock_img
         mock_qmap.return_value = np.zeros((100, 100), dtype=np.float32)
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)
+        ):
             result = compress_image(
-                Path("/in.jpg"), Path("/out.webp"), "medium",
+                Path("/in.jpg"),
+                Path("/out.webp"),
+                "medium",
                 use_ai=False,
             )
 

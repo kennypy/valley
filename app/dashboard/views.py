@@ -27,9 +27,7 @@ async def index(request: Request):
 @dashboard_router.get("/jobs/{job_id}", response_class=HTMLResponse)
 async def job_detail(request: Request, job_id: str):
     """Single job detail page."""
-    return templates.TemplateResponse(
-        request, "job_detail.html", _ctx(request, job_id=job_id)
-    )
+    return templates.TemplateResponse(request, "job_detail.html", _ctx(request, job_id=job_id))
 
 
 @dashboard_router.get("/login", response_class=HTMLResponse)

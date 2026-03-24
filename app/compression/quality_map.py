@@ -47,9 +47,7 @@ PRESET_MULTIPLIERS: dict[str, float] = {
 }
 
 
-def _get_importance(
-    class_name: str, semantic_priorities: dict[str, float] | None = None
-) -> float:
+def _get_importance(class_name: str, semantic_priorities: dict[str, float] | None = None) -> float:
     """Get importance score for a class, checking user overrides first."""
     if semantic_priorities and class_name in semantic_priorities:
         return semantic_priorities[class_name]

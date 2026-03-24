@@ -72,9 +72,7 @@ def compress_image(
             "iterations": bcpra_result.iterations,
         }
     else:
-        quality_map = build_pixel_quality_map(
-            regions, (h, w), quality_preset, semantic_priorities
-        )
+        quality_map = build_pixel_quality_map(regions, (h, w), quality_preset, semantic_priorities)
 
     # Step 3: Compress
     if use_ai:
@@ -105,14 +103,21 @@ def compress_image(
             output_size = output_path.stat().st_size
             logger.info(
                 "BCPRA size adjustment pass %d: %d bytes (target: %d)",
-                adjust_pass + 1, output_size, target_size_bytes,
+                adjust_pass + 1,
+                output_size,
+                target_size_bytes,
             )
 
     # Step 5: Task validation (Patent #2) - optional feedback loop
     if task_guarantees:
         _validate_and_adjust(
-            img_array, output_path, quality_map, quality_preset,
-            regions, task_guarantees, semantic_priorities,
+            img_array,
+            output_path,
+            quality_map,
+            quality_preset,
+            regions,
+            task_guarantees,
+            semantic_priorities,
         )
 
     result = {"regions_detected": regions_summary}
@@ -151,9 +156,7 @@ def _compress_traditional(
     logger.info(f"Traditional compression: quality={jpeg_quality}, output={output_path}")
 
 
-def _apply_selective_blur(
-    image: np.ndarray, quality_map: np.ndarray, preset: str
-) -> np.ndarray:
+def _apply_selective_blur(image: np.ndarray, quality_map: np.ndarray, preset: str) -> np.ndarray:
     """
     Apply gaussian blur to low-quality regions (background) while preserving
     high-quality regions (faces, text, objects). This enables better compression

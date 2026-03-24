@@ -4,6 +4,7 @@ Revision ID: 001
 Revises: None
 Create Date: 2026-03-22
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -47,7 +48,9 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("rate_limit_per_min", sa.Integer(), nullable=False, server_default=sa.text("100")),
+        sa.Column(
+            "rate_limit_per_min", sa.Integer(), nullable=False, server_default=sa.text("100")
+        ),
         sa.Column("tier", sa.String(length=20), nullable=False, server_default=sa.text("'free'")),
         sa.PrimaryKeyConstraint("id"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
@@ -70,12 +73,19 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.Column("status", sa.String(length=20), nullable=False, server_default=sa.text("'pending'")),
+        sa.Column(
+            "status", sa.String(length=20), nullable=False, server_default=sa.text("'pending'")
+        ),
         sa.Column("media_type", sa.String(length=10), nullable=False),
         sa.Column("original_filename", sa.String(length=255), nullable=False),
         sa.Column("original_s3_key", sa.String(length=500), nullable=False),
         sa.Column("compressed_s3_key", sa.String(length=500), nullable=True),
-        sa.Column("quality_preset", sa.String(length=20), nullable=False, server_default=sa.text("'medium'")),
+        sa.Column(
+            "quality_preset",
+            sa.String(length=20),
+            nullable=False,
+            server_default=sa.text("'medium'"),
+        ),
         sa.Column("use_ai_compression", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("priority", sa.Integer(), nullable=False, server_default=sa.text("5")),
         sa.Column("semantic_priorities", sa.JSON(), nullable=True),

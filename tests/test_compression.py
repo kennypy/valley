@@ -84,7 +84,6 @@ class TestQualityMap:
         assert "y=50" in result
         assert "qoffset" in result
 
-
     def test_get_importance_user_override(self):
         assert _get_importance("person", {"person": 0.5}) == 0.5
 
@@ -180,7 +179,9 @@ class TestCompressImage:
         mock_pil.open.return_value = mock_img
         mock_qmap.return_value = np.zeros((100, 100), dtype=np.float32)
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)
+        ):
             result = compress_image(Path("/in.jpg"), Path("/out.webp"), "medium", use_ai=False)
 
         mock_trad.assert_called_once()
@@ -202,7 +203,9 @@ class TestCompressImage:
         mock_pil.open.return_value = mock_img
         mock_qmap.return_value = np.zeros((100, 100), dtype=np.float32)
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)
+        ):
             compress_image(Path("/in.jpg"), Path("/out.webp"), "medium", use_ai=True)
 
         # CompressAI failed, should fall back to traditional
@@ -225,10 +228,15 @@ class TestCompressImage:
         mock_pil.open.return_value = mock_img
         mock_qmap.return_value = np.zeros((100, 100), dtype=np.float32)
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)
+        ):
             compress_image(
-                Path("/in.jpg"), Path("/out.webp"), "medium",
-                use_ai=False, task_guarantees={"ocr_accuracy": 0.9},
+                Path("/in.jpg"),
+                Path("/out.webp"),
+                "medium",
+                use_ai=False,
+                task_guarantees={"ocr_accuracy": 0.9},
             )
 
         mock_validate.assert_called_once()
@@ -249,10 +257,15 @@ class TestCompressImage:
         mock_qmap.return_value = np.zeros((100, 100), dtype=np.float32)
 
         priorities = {"face": 0.99}
-        with patch("app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((100, 100, 3), dtype=np.uint8)
+        ):
             compress_image(
-                Path("/in.jpg"), Path("/out.webp"), "medium",
-                use_ai=False, semantic_priorities=priorities,
+                Path("/in.jpg"),
+                Path("/out.webp"),
+                "medium",
+                use_ai=False,
+                semantic_priorities=priorities,
             )
 
         # build_pixel_quality_map should receive semantic_priorities
@@ -342,12 +355,17 @@ class TestValidateAndAdjust:
         mock_img.convert.return_value = mock_img
         mock_pil.open.return_value = mock_img
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((50, 50, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((50, 50, 3), dtype=np.uint8)
+        ):
             _validate_and_adjust(
                 np.zeros((50, 50, 3), dtype=np.uint8),
                 Path("/out.webp"),
                 np.zeros((50, 50), dtype=np.float32),
-                "medium", [], {"ocr": 0.9}, None,
+                "medium",
+                [],
+                {"ocr": 0.9},
+                None,
             )
 
         # Should only call validate once (met on first iteration)
@@ -370,12 +388,17 @@ class TestValidateAndAdjust:
         mock_img.convert.return_value = mock_img
         mock_pil.open.return_value = mock_img
 
-        with patch("app.compression.image.np.array", return_value=np.zeros((50, 50, 3), dtype=np.uint8)):
+        with patch(
+            "app.compression.image.np.array", return_value=np.zeros((50, 50, 3), dtype=np.uint8)
+        ):
             _validate_and_adjust(
                 np.zeros((50, 50, 3), dtype=np.uint8),
                 Path("/out.webp"),
                 np.zeros((50, 50), dtype=np.float32),
-                "medium", [], {"ocr": 0.9}, None,
+                "medium",
+                [],
+                {"ocr": 0.9},
+                None,
             )
 
         assert mock_validate.call_count == 2

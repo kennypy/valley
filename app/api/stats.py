@@ -26,9 +26,7 @@ async def get_summary(
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
     completed = (
         await db.execute(
-            select(func.count()).select_from(
-                base.where(Job.status == "completed").subquery()
-            )
+            select(func.count()).select_from(base.where(Job.status == "completed").subquery())
         )
     ).scalar() or 0
     failed = (

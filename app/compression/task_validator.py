@@ -79,9 +79,7 @@ def _validate_structural_similarity(original: np.ndarray, compressed: np.ndarray
         sigma1_sq = cv2.GaussianBlur(gray_orig.astype(float) ** 2, (11, 11), 1.5) - mu1_sq
         sigma2_sq = cv2.GaussianBlur(gray_comp.astype(float) ** 2, (11, 11), 1.5) - mu2_sq
         sigma12 = (
-            cv2.GaussianBlur(
-                gray_orig.astype(float) * gray_comp.astype(float), (11, 11), 1.5
-            )
+            cv2.GaussianBlur(gray_orig.astype(float) * gray_comp.astype(float), (11, 11), 1.5)
             - mu1_mu2
         )
 
@@ -184,12 +182,8 @@ def _validate_object_detection(original: np.ndarray, compressed: np.ndarray) -> 
         orig_results = model(original, verbose=False)
         comp_results = model(compressed, verbose=False)
 
-        orig_count = sum(
-            1 for box in orig_results[0].boxes if float(box.conf[0]) > 0.3
-        )
-        comp_count = sum(
-            1 for box in comp_results[0].boxes if float(box.conf[0]) > 0.3
-        )
+        orig_count = sum(1 for box in orig_results[0].boxes if float(box.conf[0]) > 0.3)
+        comp_count = sum(1 for box in comp_results[0].boxes if float(box.conf[0]) > 0.3)
 
         if orig_count == 0:
             return 1.0

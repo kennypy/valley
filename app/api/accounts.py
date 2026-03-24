@@ -46,9 +46,7 @@ def _build_user_response(user: User, orgs: list | None = None) -> UserResponse:
     )
 
 
-async def _build_auth_response(
-    user: User, db: AsyncSession
-) -> AuthResponse:
+async def _build_auth_response(user: User, db: AsyncSession) -> AuthResponse:
     access_token = create_access_token(user.id)
     _, raw_refresh = await create_refresh_token_for_user(user.id, db)
     return AuthResponse(
