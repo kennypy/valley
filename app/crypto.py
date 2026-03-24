@@ -9,8 +9,9 @@ from app.config import settings
 
 
 def _get_fernet() -> Fernet:
-    """Derive a Fernet key from the application SECRET_KEY."""
-    key = hashlib.sha256(settings.SECRET_KEY.encode()).digest()
+    """Derive a Fernet key from the dedicated WEBHOOK_ENCRYPTION_KEY (or SECRET_KEY fallback)."""
+    source_key = settings.WEBHOOK_ENCRYPTION_KEY or settings.SECRET_KEY
+    key = hashlib.sha256(source_key.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 
 

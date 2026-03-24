@@ -14,7 +14,6 @@ class TestWebhookCRUD:
             json={
                 "url": "https://example.com/hook",
                 "events": ["invalid.event"],
-                "secret": "my-secret-key-123",
             },
         )
         # Should get 400 for invalid event type (or 500 if DB mock is missing)
@@ -27,22 +26,21 @@ class TestWebhookCRUD:
             json={
                 "url": "https://example.com/hook",
                 "events": [],
-                "secret": "my-secret-key-123",
             },
         )
         assert response.status_code in (400, 500)
 
-    def test_create_webhook_short_secret(self, client):
-        """Secret shorter than 8 chars should return 422 (validation error)."""
+    def test_create_webhook_no_user_secret_needed(self, client):
+        """Webhook creation no longer requires a user-provided secret (system-generated)."""
         response = client.post(
             "/api/webhooks",
             json={
                 "url": "https://example.com/hook",
                 "events": ["job.completed"],
-                "secret": "short",
             },
         )
-        assert response.status_code == 422
+        # 400 from SSRF validation (DNS resolution in test env), or 201/500 with DB
+        assert response.status_code in (201, 400, 500)
 
 
 class TestWebhookDelivery:

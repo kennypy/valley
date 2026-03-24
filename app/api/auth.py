@@ -140,12 +140,16 @@ async def _authenticate_via_api_key(
                 if user:
                     return user
 
-    # Fallback: check legacy keys that have no prefix stored
+    # Fallback: check legacy keys that have no prefix stored.
+    # Limit scan to prevent DoS via O(n) bcrypt comparisons.
+    _MAX_LEGACY_KEY_SCAN = 10
     result = await db.execute(
-        select(ApiKey).where(
+        select(ApiKey)
+        .where(
             ApiKey.key_prefix.is_(None),
             ApiKey.is_active.is_(True),
         )
+        .limit(_MAX_LEGACY_KEY_SCAN)
     )
     legacy_keys = result.scalars().all()
 

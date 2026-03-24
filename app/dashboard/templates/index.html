@@ -187,20 +187,22 @@ async function loadJobs() {
         </tr></thead><tbody>`;
 
         for (const job of data.jobs) {
-            const shortId = job.id.substring(0, 8);
-            const badge = `<span class="badge badge-${job.status}">${job.status}</span>`;
-            const ratio = job.compression_ratio ? `<span class="ratio">${job.compression_ratio}x</span>` : '-';
+            const shortId = escapeHtml(job.id.substring(0, 8));
+            const statusText = escapeHtml(String(job.status));
+            const badge = `<span class="badge badge-${escapeHtml(String(job.status))}">${statusText}</span>`;
+            const ratio = job.compression_ratio ? `<span class="ratio">${escapeHtml(String(job.compression_ratio))}x</span>` : '-';
             const size = job.output_size_bytes
-                ? `${(job.input_size_bytes / 1024).toFixed(0)}KB → ${(job.output_size_bytes / 1024).toFixed(0)}KB`
-                : (job.input_size_bytes ? `${(job.input_size_bytes / 1024).toFixed(0)}KB` : '-');
-            const time = job.processing_time_sec ? `${job.processing_time_sec}s` : '-';
-            const created = new Date(job.created_at).toLocaleString();
-            const progress = job.status === 'processing' ? `<br><progress value="${job.progress_pct}" max="100"></progress>` : '';
+                ? `${escapeHtml(String((job.input_size_bytes / 1024).toFixed(0)))}KB → ${escapeHtml(String((job.output_size_bytes / 1024).toFixed(0)))}KB`
+                : (job.input_size_bytes ? `${escapeHtml(String((job.input_size_bytes / 1024).toFixed(0)))}KB` : '-');
+            const time = job.processing_time_sec ? `${escapeHtml(String(job.processing_time_sec))}s` : '-';
+            const created = escapeHtml(new Date(job.created_at).toLocaleString());
+            const progressPct = parseInt(job.progress_pct, 10) || 0;
+            const progress = job.status === 'processing' ? `<br><progress value="${progressPct}" max="100"></progress>` : '';
 
             html += `<tr>
-                <td><a href="/jobs/${job.id}">${shortId}...</a></td>
+                <td><a href="/jobs/${encodeURIComponent(job.id)}">${shortId}...</a></td>
                 <td>${escapeHtml(job.original_filename)}</td>
-                <td>${job.media_type}</td>
+                <td>${escapeHtml(String(job.media_type))}</td>
                 <td>${badge}${progress}</td>
                 <td>${ratio}</td>
                 <td>${size}</td>
@@ -211,7 +213,7 @@ async function loadJobs() {
         html += '</tbody></table>';
         document.getElementById('jobList').innerHTML = html;
     } catch (err) {
-        document.getElementById('jobList').innerHTML = `<p>Error loading jobs: ${err.message}</p>`;
+        document.getElementById('jobList').innerHTML = `<p>Error loading jobs: ${escapeHtml(String(err.message))}</p>`;
     }
 }
 

@@ -4,7 +4,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,7 @@ from app.config import settings
 from app.csrf import generate_csrf_token, require_csrf_token
 from app.database import get_db
 from app.models import Organization, OrganizationMembership, RefreshToken, User
+from app.rate_limit import limiter
 from app.schemas import (
     AuthResponse,
     LoginRequest,
@@ -60,7 +61,8 @@ async def _build_auth_response(user: User, db: AsyncSession) -> AuthResponse:
 
 
 @router.get("/csrf-token")
-async def get_csrf_token():
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def get_csrf_token(request: Request):
     """Return a CSRF token for unauthenticated form flows (login/register)."""
     return {"csrf_token": generate_csrf_token()}
 
@@ -71,7 +73,8 @@ async def get_csrf_token():
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_csrf_token)],
 )
-async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     """Create a new personal or business account."""
     # Validate business accounts must provide org name
     if body.account_type == "business" and not body.organization_name:
@@ -137,7 +140,8 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     response_model=AuthResponse,
     dependencies=[Depends(require_csrf_token)],
 )
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
     """Authenticate with email and password, returns JWT token pair."""
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
@@ -159,7 +163,8 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     response_model=TokenResponse,
     dependencies=[Depends(require_csrf_token)],
 )
-async def refresh_token(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
+async def refresh_token(request: Request, body: RefreshRequest, db: AsyncSession = Depends(get_db)):
     """Rotate refresh token and issue a new access + refresh token pair."""
     token_hash = hash_refresh_token(body.refresh_token)
 
@@ -196,7 +201,9 @@ async def refresh_token(body: RefreshRequest, db: AsyncSession = Depends(get_db)
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
 )
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def logout(
+    request: Request,
     body: LogoutRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -219,7 +226,9 @@ async def logout(
 
 
 @router.get("/me", response_model=UserResponse)
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def get_me(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

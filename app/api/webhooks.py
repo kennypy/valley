@@ -1,4 +1,5 @@
 import ipaddress
+import secrets
 import socket
 import uuid
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ from app.csrf import require_csrf_token
 from app.database import get_db
 from app.models import User, Webhook
 from app.rate_limit import limiter
-from app.schemas import WebhookCreate, WebhookListResponse, WebhookResponse
+from app.schemas import WebhookCreate, WebhookCreateResponse, WebhookListResponse
 
 VALID_EVENTS = {"job.completed", "job.failed", "job.cancelled"}
 
@@ -54,7 +55,7 @@ def validate_webhook_url(url: str) -> None:
             )
 
 
-@router.post("", response_model=WebhookResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=WebhookCreateResponse, status_code=status.HTTP_201_CREATED)
 @limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def create_webhook(
     request: Request,
@@ -76,17 +77,28 @@ async def create_webhook(
 
     validate_webhook_url(body.url)
 
+    # System-generate a cryptographically strong secret
+    raw_secret = secrets.token_urlsafe(32)
+
     webhook = Webhook(
         id=uuid.uuid4(),
         user_id=user.id,
         url=body.url,
         events=body.events,
-        secret=encrypt_secret(body.secret),
+        secret=encrypt_secret(raw_secret),
     )
     db.add(webhook)
     await db.commit()
     await db.refresh(webhook)
-    return webhook
+
+    return WebhookCreateResponse(
+        id=webhook.id,
+        url=webhook.url,
+        events=webhook.events,
+        is_active=webhook.is_active,
+        created_at=webhook.created_at,
+        secret=raw_secret,
+    )
 
 
 @router.get("", response_model=WebhookListResponse)
