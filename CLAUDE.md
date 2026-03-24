@@ -113,6 +113,47 @@ All HTTP responses must include these headers (enforced via `SecurityHeadersMidd
 - Include request IDs (`X-Request-ID`) in log entries for audit trail correlation
 - Log security-relevant events (authentication failures, CSRF rejections, SSRF blocks)
 
+### Cookie-Based Authentication
+- Dashboard login/register sets `HttpOnly`, `SameSite=Lax` cookies (`valley_access` and `valley_refresh`)
+- `get_current_user()` checks auth in order: Bearer header → API key header → `valley_access` cookie
+- Cookie-based requests MUST still pass CSRF validation (cookies don't set `X-API-Key` or `Authorization` headers, so `require_csrf_token()` enforces CSRF automatically)
+- `Secure` flag is enabled only when `ENVIRONMENT != "development"` (localhost uses HTTP)
+- The `valley_refresh` cookie has `Path=/api/auth` so it's only sent to auth endpoints
+- See `app/api/accounts.py:_set_auth_cookies()` for the reference implementation
+
+### Admin Endpoints
+- All admin endpoints (`/api/admin/*`) must use the `require_admin` dependency, which checks `user.is_admin == True`
+- Admin endpoints are exempt from tenant isolation (they intentionally query across all users/orgs)
+- Admin endpoints must still be rate limited and require CSRF on state-changing operations
+- See `app/api/admin.py:require_admin()` for the reference implementation
+
+---
+
+## Development Setup
+
+The development environment auto-seeds on first startup. No manual user creation is needed.
+
+### Quick Start
+```bash
+cp .env.example .env
+docker compose up --build
+# Open http://localhost:8000/login
+# Login with admin@valley.local / valleyadmin
+```
+
+### How Auto-Seed Works
+- `scripts/seed_dev_admin.py` runs from `docker-entrypoint.sh` after Alembic migrations
+- Only runs when `ENVIRONMENT=development` AND no users exist in the database (idempotent)
+- Creates `admin@valley.local` with password `valleyadmin`, `is_admin=True`, and a dev API key
+- Credentials are printed to the Docker logs on first startup
+- The script uses the same `hash_password()`, `generate_api_key()`, `hash_api_key()` functions as production code
+
+### Adding New Scripts
+When adding new seed or management scripts:
+- Use `SyncSessionLocal` from `app.database` (not async) for standalone scripts
+- Always set `key_prefix=_extract_prefix(raw_key)` when creating API keys (required for fast lookup)
+- Guard development-only scripts with `if settings.ENVIRONMENT != "development": return`
+
 ---
 
 ## Pre-Push Checklist
