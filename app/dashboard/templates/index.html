@@ -63,7 +63,9 @@ function showFileInfo(file) {
     fileInfo.hidden = false;
 }
 
-zone.addEventListener('click', () => fileInput.click());
+zone.addEventListener('click', (e) => {
+    if (e.target !== fileInput) fileInput.click();
+});
 zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
 zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
 zone.addEventListener('drop', (e) => {
