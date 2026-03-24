@@ -1,4 +1,3 @@
-import io
 import uuid
 from typing import Optional
 
@@ -97,7 +96,6 @@ async def upload_file(
     await file.seek(0)
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     file_size = 0
-    chunks = []
     while True:
         chunk = await file.read(1024 * 1024)  # 1MB chunks
         if not chunk:
@@ -105,8 +103,6 @@ async def upload_file(
         file_size += len(chunk)
         if file_size > max_bytes:
             raise HTTPException(400, f"File too large. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
-        chunks.append(chunk)
-    content = b"".join(chunks)
 
     # Determine media type
     media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
@@ -116,28 +112,33 @@ async def upload_file(
     job_id = uuid.uuid4()
     s3_key = f"originals/{job_id}/{safe_filename}"
 
-    # Upload to S3
-    await upload_fileobj(io.BytesIO(content), s3_key)
+    # Stream directly to S3 (no memory accumulation)
+    await file.seek(0)
+    await upload_fileobj(file.file, s3_key)
 
-    # Create job record
-    job = Job(
-        id=job_id,
-        user_id=user.id,
-        status="pending",
-        media_type=media_type,
-        original_filename=safe_filename,
-        original_s3_key=s3_key,
-        quality_preset=quality_preset,
-        use_ai_compression=use_ai_compression,
-        priority=priority,
-        semantic_priorities=parsed_priorities,
-        task_guarantees=parsed_guarantees,
-        target_size_bytes=target_size_bytes,
-        target_compression_ratio=target_compression_ratio,
-        input_size_bytes=file_size,
-    )
-    db.add(job)
-    await db.commit()
+    # Create job record — clean up S3 on DB failure
+    try:
+        job = Job(
+            id=job_id,
+            user_id=user.id,
+            status="pending",
+            media_type=media_type,
+            original_filename=safe_filename,
+            original_s3_key=s3_key,
+            quality_preset=quality_preset,
+            use_ai_compression=use_ai_compression,
+            priority=priority,
+            semantic_priorities=parsed_priorities,
+            task_guarantees=parsed_guarantees,
+            target_size_bytes=target_size_bytes,
+            target_compression_ratio=target_compression_ratio,
+            input_size_bytes=file_size,
+        )
+        db.add(job)
+        await db.commit()
+    except Exception:
+        await delete_file_async(s3_key)
+        raise
 
     # Enqueue compression task
     from app.workers.celery_app import celery_app
@@ -210,63 +211,73 @@ async def upload_batch(
             raise HTTPException(400, "task_guarantees must be valid JSON")
 
     created_jobs = []
+    uploaded_s3_keys = []
 
-    for file in files:
-        # Read and validate each file
-        header = await file.read(8192)
-        if len(header) == 0:
-            raise HTTPException(400, f"Empty file: {file.filename}")
+    try:
+        for file in files:
+            # Read and validate each file
+            header = await file.read(8192)
+            if len(header) == 0:
+                raise HTTPException(400, f"Empty file: {file.filename}")
 
-        detected_mime = magic.from_buffer(header, mime=True)
-        if detected_mime not in ALLOWED_TYPES:
-            raise HTTPException(
-                400,
-                f"Unsupported file type for {file.filename}: {detected_mime}. "
-                f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
+            detected_mime = magic.from_buffer(header, mime=True)
+            if detected_mime not in ALLOWED_TYPES:
+                raise HTTPException(
+                    400,
+                    f"Unsupported file type for {file.filename}: {detected_mime}. "
+                    f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}",
+                )
+
+            await file.seek(0)
+            max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+            file_size = 0
+            while True:
+                chunk = await file.read(1024 * 1024)  # 1MB chunks
+                if not chunk:
+                    break
+                file_size += len(chunk)
+                if file_size > max_bytes:
+                    raise HTTPException(400, f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
+
+            media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
+            safe_filename = _sanitize_filename(file.filename or "upload")
+
+            job_id = uuid.uuid4()
+            s3_key = f"originals/{job_id}/{safe_filename}"
+
+            # Stream directly to S3 (no memory accumulation)
+            await file.seek(0)
+            await upload_fileobj(file.file, s3_key)
+            uploaded_s3_keys.append(s3_key)
+
+            job = Job(
+                id=job_id,
+                user_id=user.id,
+                status="pending",
+                media_type=media_type,
+                original_filename=safe_filename,
+                original_s3_key=s3_key,
+                quality_preset=quality_preset,
+                use_ai_compression=use_ai_compression,
+                priority=priority,
+                semantic_priorities=parsed_priorities,
+                task_guarantees=parsed_guarantees,
+                target_size_bytes=target_size_bytes,
+                target_compression_ratio=target_compression_ratio,
+                input_size_bytes=file_size,
             )
+            db.add(job)
+            created_jobs.append((job, job_id))
 
-        await file.seek(0)
-        max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-        file_size = 0
-        chunks = []
-        while True:
-            chunk = await file.read(1024 * 1024)  # 1MB chunks
-            if not chunk:
-                break
-            file_size += len(chunk)
-            if file_size > max_bytes:
-                raise HTTPException(400, f"File too large: {file.filename}. Max: {settings.MAX_UPLOAD_SIZE_MB}MB")
-            chunks.append(chunk)
-        content = b"".join(chunks)
-
-        media_type = "image" if detected_mime in ALLOWED_IMAGE_TYPES else "video"
-        safe_filename = _sanitize_filename(file.filename or "upload")
-
-        job_id = uuid.uuid4()
-        s3_key = f"originals/{job_id}/{safe_filename}"
-
-        await upload_fileobj(io.BytesIO(content), s3_key)
-
-        job = Job(
-            id=job_id,
-            user_id=user.id,
-            status="pending",
-            media_type=media_type,
-            original_filename=safe_filename,
-            original_s3_key=s3_key,
-            quality_preset=quality_preset,
-            use_ai_compression=use_ai_compression,
-            priority=priority,
-            semantic_priorities=parsed_priorities,
-            task_guarantees=parsed_guarantees,
-            target_size_bytes=target_size_bytes,
-            target_compression_ratio=target_compression_ratio,
-            input_size_bytes=file_size,
-        )
-        db.add(job)
-        created_jobs.append((job, job_id))
-
-    await db.commit()
+        await db.commit()
+    except Exception:
+        # Clean up any S3 objects uploaded before the failure
+        for key in uploaded_s3_keys:
+            try:
+                await delete_file_async(key)
+            except Exception:
+                pass
+        raise
 
     # Dispatch Celery tasks after commit
     from app.workers.celery_app import celery_app

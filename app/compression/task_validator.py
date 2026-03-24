@@ -99,8 +99,12 @@ def _validate_structural_similarity(original: np.ndarray, compressed: np.ndarray
 
 def _validate_ocr(original: np.ndarray, compressed: np.ndarray) -> float:
     """
-    Compare OCR results between original and compressed images.
-    Returns character-level accuracy (0.0 to 1.0).
+    Validate text-region preservation between original and compressed images.
+
+    NOTE: This uses YOLO object detection of text-bearing objects (book, laptop,
+    tv, etc.) as a proxy metric. It does NOT perform actual OCR character-level
+    accuracy comparison. The returned score represents the ratio of text-region
+    detections preserved, not true OCR accuracy.
     """
     try:
         # Try using YOLO for text detection as a proxy

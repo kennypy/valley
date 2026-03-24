@@ -1,9 +1,22 @@
 """Structured JSON logging configuration for Valley."""
 
+import contextvars
 import json
 import logging
 import sys
 from datetime import datetime, timezone
+
+# Context variable for request ID propagation from middleware to log records
+request_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
+
+
+class RequestIdFilter(logging.Filter):
+    """Inject the current request ID into every log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "request_id") or not record.request_id:
+            record.request_id = request_id_ctx.get("")
+        return True
 
 
 class JsonFormatter(logging.Formatter):
@@ -18,9 +31,9 @@ class JsonFormatter(logging.Formatter):
         }
 
         # Add extra fields if present
-        if hasattr(record, "job_id"):
+        if hasattr(record, "job_id") and record.job_id:
             log_entry["job_id"] = record.job_id
-        if hasattr(record, "request_id"):
+        if hasattr(record, "request_id") and record.request_id:
             log_entry["request_id"] = record.request_id
 
         # Add exception info
@@ -56,6 +69,7 @@ def configure_logging(json_format: bool = False, level: str = "INFO"):
         )
 
     root_logger.addHandler(handler)
+    root_logger.addFilter(RequestIdFilter())
 
     # Quiet noisy libraries
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)

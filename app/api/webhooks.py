@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
 from app.config import settings
+from app.crypto import encrypt_secret
 from app.csrf import require_csrf_token
 from app.database import get_db
 from app.models import User, Webhook
@@ -77,7 +78,7 @@ async def create_webhook(
         user_id=user.id,
         url=body.url,
         events=body.events,
-        secret=body.secret,
+        secret=encrypt_secret(body.secret),
     )
     db.add(webhook)
     await db.commit()

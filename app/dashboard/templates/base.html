@@ -55,7 +55,7 @@
         <small>Valley — Semantic Compression Service</small>
     </footer>
 
-    <script nonce="{{ request.state.csp_nonce }}">
+    <script nonce="{{ csp_nonce }}">
     /**
      * Valley shared auth helper.
      * Provides valleyAuth object with methods for authenticated fetch,
@@ -158,6 +158,13 @@
 
         return { getAccessToken, getRefreshToken, getApiKey, storeTokens, clearAuth, isLoggedIn, getAuthHeaders, refreshAccessToken, authFetch, logout };
     })();
+
+    // HTML escaping helper to prevent XSS when inserting dynamic content
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
 
     // Toast notification helper
     function showToast(message, type = 'info') {

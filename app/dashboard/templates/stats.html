@@ -28,7 +28,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ csp_nonce }}">
 function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
     const k = 1024;

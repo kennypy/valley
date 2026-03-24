@@ -187,6 +187,8 @@ def _encode_video(
 
     logger.info(f"FFmpeg encode: crf={base_crf}, addroi={'yes' if addroi_filter else 'no'}")
 
+    encode_timeout = max(300, int(duration * 10))
+
     process = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
@@ -194,11 +196,16 @@ def _encode_video(
         text=True,
     )
 
-    # Parse progress from FFmpeg output
-    if progress_callback and duration > 0:
-        _monitor_progress(process, duration, progress_callback)
-    else:
+    try:
+        # Parse progress from FFmpeg output
+        if progress_callback and duration > 0:
+            _monitor_progress(process, duration, progress_callback, encode_timeout)
+        else:
+            process.wait(timeout=encode_timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
         process.wait()
+        raise RuntimeError(f"FFmpeg encoding timed out after {encode_timeout}s")
 
     if process.returncode != 0:
         stderr = process.stderr.read() if process.stderr else ""
@@ -209,6 +216,7 @@ def _monitor_progress(
     process: subprocess.Popen,
     duration: float,
     callback: Callable[[int], None],
+    timeout: int = 3600,
 ):
     """Monitor FFmpeg progress output and report percentage."""
     time_pattern = re.compile(r"out_time_us=(\d+)")
@@ -221,7 +229,7 @@ def _monitor_progress(
             pct = min(99, int(time_sec / duration * 100))
             callback(pct)
 
-    process.wait()
+    process.wait(timeout=timeout)
 
 
 def _deduplicate_regions(regions: list) -> list:

@@ -223,8 +223,11 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
             default=str,
         )
 
+        from app.crypto import decrypt_secret
+
+        signing_key = decrypt_secret(wh.secret)
         signature = hmac.new(
-            wh.secret.encode(), payload.encode(), hashlib.sha256
+            signing_key.encode(), payload.encode(), hashlib.sha256
         ).hexdigest()
 
         # Re-validate URL at delivery time to defend against DNS rebinding
@@ -298,8 +301,11 @@ def deliver_webhook_test(self, webhook_id: str):
             }
         )
 
+        from app.crypto import decrypt_secret
+
+        signing_key = decrypt_secret(wh.secret)
         signature = hmac.new(
-            wh.secret.encode(), payload.encode(), hashlib.sha256
+            signing_key.encode(), payload.encode(), hashlib.sha256
         ).hexdigest()
 
         # Re-validate URL at delivery time to defend against DNS rebinding
