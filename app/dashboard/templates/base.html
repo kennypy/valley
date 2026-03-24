@@ -103,7 +103,7 @@
                 const data = await resp.json();
                 storeTokens(data.access_token, data.refresh_token);
                 return true;
-            } catch { return false; }
+            } catch (e) { return false; }
         }
 
         /**
@@ -120,7 +120,7 @@
                     const csrfResp = await fetch('/api/auth/csrf-token');
                     const csrfData = await csrfResp.json();
                     headers['X-CSRF-Token'] = csrfData.csrf_token;
-                } catch {}
+                } catch (e) {}
             }
 
             let resp = await fetch(url, { ...options, headers });
@@ -149,7 +149,7 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ refresh_token: refresh }),
                     });
-                } catch {}
+                } catch (e) {}
             }
             clearAuth();
             localStorage.removeItem('valley_api_key');

@@ -9,8 +9,8 @@
     <header><h3>Upload New File</h3></header>
     <div class="upload-zone" id="uploadZone">
         <p>Drag & drop an image or video here, or click to browse</p>
-        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" hidden>
     </div>
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" style="display:none">
     <div id="fileInfo" hidden style="margin-top: 0.5rem; font-size: 0.9em; color: var(--pico-muted-color);"></div>
     <div class="grid" style="margin-top: 1rem;">
         <label>
@@ -63,25 +63,34 @@ function showFileInfo(file) {
     fileInfo.hidden = false;
 }
 
-zone.addEventListener('click', (e) => {
-    if (e.target !== fileInput) fileInput.click();
-});
-zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
-zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
-zone.addEventListener('drop', (e) => {
+function updateZoneText(file) {
+    zone.textContent = '';
+    var p = document.createElement('p');
+    var strong = document.createElement('strong');
+    strong.textContent = file.name;
+    p.appendChild(document.createTextNode('Selected: '));
+    p.appendChild(strong);
+    p.appendChild(document.createTextNode(' (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)'));
+    zone.appendChild(p);
+}
+
+zone.addEventListener('click', function() { fileInput.click(); });
+zone.addEventListener('dragover', function(e) { e.preventDefault(); zone.classList.add('dragover'); });
+zone.addEventListener('dragleave', function() { zone.classList.remove('dragover'); });
+zone.addEventListener('drop', function(e) {
     e.preventDefault();
     zone.classList.remove('dragover');
     if (e.dataTransfer.files.length) {
         selectedFile = e.dataTransfer.files[0];
-        zone.innerHTML = `<p>Selected: <strong>${selectedFile.name}</strong> (${(selectedFile.size / 1024 / 1024).toFixed(1)} MB)</p>`;
+        updateZoneText(selectedFile);
         showFileInfo(selectedFile);
         uploadBtn.disabled = false;
     }
 });
-fileInput.addEventListener('change', () => {
+fileInput.addEventListener('change', function() {
     if (fileInput.files.length) {
         selectedFile = fileInput.files[0];
-        zone.innerHTML = `<p>Selected: <strong>${selectedFile.name}</strong> (${(selectedFile.size / 1024 / 1024).toFixed(1)} MB)</p>`;
+        updateZoneText(selectedFile);
         showFileInfo(selectedFile);
         uploadBtn.disabled = false;
     }
@@ -143,7 +152,7 @@ uploadBtn.addEventListener('click', () => {
                 status.textContent = `Error: ${data.detail || JSON.stringify(data)}`;
                 showToast('Upload failed', 'error');
             }
-        } catch {
+        } catch (e) {
             status.textContent = 'Upload failed: invalid response';
         }
         uploadBtn.disabled = false;
