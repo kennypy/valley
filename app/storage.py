@@ -7,6 +7,13 @@ from botocore.exceptions import ClientError
 from app.config import settings
 
 
+def _upload_extra_args() -> dict:
+    """Return ExtraArgs for S3 uploads. Skip SSE in development (MinIO)."""
+    if settings.ENVIRONMENT == "development":
+        return {}
+    return {"ServerSideEncryption": "AES256"}
+
+
 def _get_client():
     return boto3.client(
         "s3",
@@ -51,7 +58,7 @@ def _upload_sync(file_path: str, s3_key: str):
         file_path,
         settings.S3_BUCKET,
         s3_key,
-        ExtraArgs={"ServerSideEncryption": "AES256"},
+        ExtraArgs=_upload_extra_args(),
     )
 
 
@@ -66,7 +73,7 @@ def _upload_fileobj_sync(fileobj, s3_key: str):
         fileobj,
         settings.S3_BUCKET,
         s3_key,
-        ExtraArgs={"ServerSideEncryption": "AES256"},
+        ExtraArgs=_upload_extra_args(),
     )
 
 

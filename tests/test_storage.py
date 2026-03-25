@@ -19,7 +19,7 @@ class TestStorageClient:
         )
 
     @patch("app.storage._get_client")
-    def test_upload_sync_uses_sse(self, mock_get_client):
+    def test_upload_sync_skips_sse_in_dev(self, mock_get_client):
         from app.storage import _upload_sync
 
         mock_client = MagicMock()
@@ -31,15 +31,53 @@ class TestStorageClient:
             "/tmp/test.jpg",
             settings.S3_BUCKET,
             "originals/123/test.jpg",
+            ExtraArgs={},
+        )
+
+    @patch("app.storage.settings")
+    @patch("app.storage._get_client")
+    def test_upload_sync_uses_sse_in_production(self, mock_get_client, mock_settings):
+        from app.storage import _upload_sync
+
+        mock_settings.ENVIRONMENT = "production"
+        mock_settings.S3_BUCKET = settings.S3_BUCKET
+        mock_client = MagicMock()
+        mock_get_client.return_value = mock_client
+
+        _upload_sync("/tmp/test.jpg", "originals/123/test.jpg")
+
+        mock_client.upload_file.assert_called_once_with(
+            "/tmp/test.jpg",
+            mock_settings.S3_BUCKET,
+            "originals/123/test.jpg",
             ExtraArgs={"ServerSideEncryption": "AES256"},
         )
 
     @patch("app.storage._get_client")
-    def test_upload_fileobj_uses_sse(self, mock_get_client):
+    def test_upload_fileobj_skips_sse_in_dev(self, mock_get_client):
         from io import BytesIO
 
         from app.storage import _upload_fileobj_sync
 
+        mock_client = MagicMock()
+        mock_get_client.return_value = mock_client
+
+        fileobj = BytesIO(b"test data")
+        _upload_fileobj_sync(fileobj, "originals/123/test.jpg")
+
+        mock_client.upload_fileobj.assert_called_once()
+        call_args = mock_client.upload_fileobj.call_args
+        assert call_args[1]["ExtraArgs"] == {}
+
+    @patch("app.storage.settings")
+    @patch("app.storage._get_client")
+    def test_upload_fileobj_uses_sse_in_production(self, mock_get_client, mock_settings):
+        from io import BytesIO
+
+        from app.storage import _upload_fileobj_sync
+
+        mock_settings.ENVIRONMENT = "production"
+        mock_settings.S3_BUCKET = settings.S3_BUCKET
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 

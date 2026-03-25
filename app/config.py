@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     # App
     ENVIRONMENT: str = "development"
-    MAX_UPLOAD_SIZE_MB: int = 500
+    MAX_UPLOAD_SIZE_MB: int = 1024
     SECRET_KEY: str = _INSECURE_SECRET
     JOB_RETENTION_DAYS: int = 30
     ALLOWED_ORIGINS: list[str] = ["http://localhost:8000"]
