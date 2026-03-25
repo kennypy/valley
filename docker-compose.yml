@@ -9,6 +9,11 @@ services:
     ports:
       - "8000:8000"
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://valley:valley@db:5432/valley
+      DATABASE_URL_SYNC: postgresql+psycopg2://valley:valley@db:5432/valley
+      REDIS_URL: redis://:valley@redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
     depends_on:
       db:
         condition: service_healthy
@@ -27,6 +32,11 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://valley:valley@db:5432/valley
+      DATABASE_URL_SYNC: postgresql+psycopg2://valley:valley@db:5432/valley
+      REDIS_URL: redis://:valley@redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
     depends_on:
       db:
         condition: service_healthy
@@ -47,6 +57,11 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://valley:valley@db:5432/valley
+      DATABASE_URL_SYNC: postgresql+psycopg2://valley:valley@db:5432/valley
+      REDIS_URL: redis://:valley@redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
     depends_on:
       db:
         condition: service_healthy

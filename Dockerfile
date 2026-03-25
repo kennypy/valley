@@ -13,7 +13,7 @@ RUN mkdir -p app && touch app/__init__.py && \
     rm -rf app
 
 COPY . .
-RUN chown -R valley:valley /app
+RUN sed -i 's/\r$//' scripts/*.sh && chown -R valley:valley /app
 
 USER valley
 
