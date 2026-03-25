@@ -69,7 +69,10 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-_INSECURE_REDIS_URL = "redis://:valley@localhost:6379/0"
+_INSECURE_REDIS_URLS = {
+    "redis://:valley@localhost:6379/0",
+    "redis://:valley@redis:6379/0",
+}
 _INSECURE_S3_ACCESS_KEY = "minioadmin"
 _INSECURE_S3_SECRET_KEY = "minioadmin"
 
@@ -82,7 +85,7 @@ if settings.ENVIRONMENT != "development":
             "or set ENVIRONMENT=development to suppress this error."
         )
     # Redis credentials
-    if settings.REDIS_URL == _INSECURE_REDIS_URL:
+    if settings.REDIS_URL in _INSECURE_REDIS_URLS:
         raise RuntimeError(
             "REDIS_URL is set to the insecure default. "
             "Set the REDIS_URL environment variable with a strong password."
