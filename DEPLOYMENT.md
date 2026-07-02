@@ -27,14 +27,22 @@ cp /etc/letsencrypt/live/yourdomain.com/privkey.pem nginx/ssl/key.pem
 ### 2. Configure Environment
 
 ```bash
-cp .env.production.example .env
+cp .env.example .env
 ```
 
-Edit `.env` and replace all `CHANGE_ME` values with strong, unique secrets. Generate a secret key with:
+Edit `.env` and replace all default values with strong, unique secrets. Generate a secret key with:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(64))"
 ```
+
+Required for production (startup fails if left at defaults):
+
+- `ENVIRONMENT=production` — the prod compose file defaults this to `production` even if `.env` still says `development`
+- `SECRET_KEY`, `REDIS_URL`, `S3_ACCESS_KEY`/`S3_SECRET_KEY` — no insecure defaults
+- `DB_SSLMODE=require` — TLS-encrypted database connections
+- `METRICS_TOKEN` — bearer token protecting `/metrics`
+- `S3_PUBLIC_ENDPOINT_URL=https://your-domain.example` — presigned download URLs are signed against this origin; nginx proxies `/valley-media/` to MinIO so downloads work through the same host
 
 ### 3. Launch the Stack
 
@@ -139,6 +147,8 @@ Adjust in `.env`:
 - TLS 1.3 is enforced via nginx
 - CSRF protection is active on all state-changing endpoints
 - Rate limiting is enabled (100 req/min default, 10/min for uploads)
+- Uvicorn trusts `X-Forwarded-For` from the reverse proxy (`FORWARDED_ALLOW_IPS`, default `*` — safe because only nginx is published; narrow it if the API port is ever exposed directly)
 - File uploads are validated by MIME type (libmagic), not file extension
 - S3 objects are encrypted at rest (AES-256)
-- Webhook URLs are validated against SSRF at creation and delivery time
+- Webhook URLs are validated against SSRF at creation and delivery time; deliveries connect to the validated IP and never follow redirects
+- Logout revokes the refresh token but not the access token — access tokens are short-lived (30 min default) and remain valid until expiry; keep `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` short

@@ -29,6 +29,13 @@ if [ "${ENVIRONMENT}" = "development" ]; then
     python scripts/seed_dev_admin.py
 fi
 
+# Trust X-Forwarded-For/X-Real-IP from the reverse proxy so rate limiting
+# and audit logs see the real client IP. "*" is safe here because port 8000
+# is only reachable from inside the compose network (nginx is the only
+# published entrypoint); narrow it via FORWARDED_ALLOW_IPS if the API port
+# is ever exposed directly.
+FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-*}"
+
 # Dev mode: single process with --reload for live code changes
 if [ "${ENVIRONMENT}" = "development" ]; then
     echo "Starting uvicorn in development mode (--reload)..."
@@ -36,6 +43,8 @@ if [ "${ENVIRONMENT}" = "development" ]; then
         --host 0.0.0.0 \
         --port 8000 \
         --reload \
+        --proxy-headers \
+        --forwarded-allow-ips "$FORWARDED_ALLOW_IPS" \
         --log-level info
 fi
 
@@ -53,5 +62,7 @@ exec uvicorn app.main:app \
     --host 0.0.0.0 \
     --port 8000 \
     --workers "$WEB_CONCURRENCY" \
+    --proxy-headers \
+    --forwarded-allow-ips "$FORWARDED_ALLOW_IPS" \
     --access-log \
     --log-level info

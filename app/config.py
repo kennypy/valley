@@ -19,6 +19,10 @@ class Settings(BaseSettings):
 
     # S3 / MinIO
     S3_ENDPOINT_URL: str = "http://localhost:9000"
+    # Public endpoint presigned URLs are signed against (what the user's
+    # browser can reach, e.g. https://your-domain). Falls back to
+    # S3_ENDPOINT_URL when empty (fine in development).
+    S3_PUBLIC_ENDPOINT_URL: str = ""
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET: str = "valley-media"
