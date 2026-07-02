@@ -120,13 +120,21 @@ async def add_member(
     await _get_org_or_404(org_id, db)
     await _require_org_admin(org_id, user, db)
 
-    # Find the user to add
+    # A single generic error for "no such user" and "already a member" so
+    # the response doesn't reveal which emails have accounts.
+    _generic_add_error = HTTPException(
+        status.HTTP_400_BAD_REQUEST, "Unable to add member with that email"
+    )
+
     result = await db.execute(select(User).where(User.email == body.email))
     target_user = result.scalar_one_or_none()
     if not target_user:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+        logger.info(
+            "Add member failed: no user with that email",
+            extra={"org_id": str(org_id), "requested_by": str(user.id)},
+        )
+        raise _generic_add_error
 
-    # Check not already a member
     existing = await db.execute(
         select(OrganizationMembership).where(
             OrganizationMembership.organization_id == org_id,
@@ -134,7 +142,15 @@ async def add_member(
         )
     )
     if existing.scalar_one_or_none():
-        raise HTTPException(status.HTTP_409_CONFLICT, "User is already a member")
+        logger.info(
+            "Add member failed: already a member",
+            extra={
+                "org_id": str(org_id),
+                "target_user_id": str(target_user.id),
+                "requested_by": str(user.id),
+            },
+        )
+        raise _generic_add_error
 
     # Create membership
     membership = OrganizationMembership(
@@ -144,10 +160,6 @@ async def add_member(
         role=body.role,
     )
     db.add(membership)
-
-    # Update account type to business if it was personal
-    if target_user.account_type == "personal":
-        target_user.account_type = "business"
 
     await db.commit()
     await db.refresh(membership)
@@ -282,21 +294,6 @@ async def remove_member(
             )
 
     await db.delete(membership)
-
-    # If user has no remaining memberships, revert to personal
-    remaining = await db.execute(
-        select(func.count())
-        .select_from(OrganizationMembership)
-        .where(
-            OrganizationMembership.user_id == member_user_id,
-            OrganizationMembership.id != membership.id,
-        )
-    )
-    if remaining.scalar_one() == 0:
-        user_result = await db.execute(select(User).where(User.id == member_user_id))
-        target_user = user_result.scalar_one_or_none()
-        if target_user:
-            target_user.account_type = "personal"
 
     await db.commit()
 

@@ -258,6 +258,7 @@ async def refresh_token(request: Request, body: RefreshRequest, db: AsyncSession
 @router.post(
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf_token)],
 )
 @limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def logout(
@@ -266,7 +267,12 @@ async def logout(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Revoke a refresh token and clear cookies."""
+    """Revoke a refresh token and clear cookies.
+
+    Only the refresh token is revoked server-side; the access token stays
+    valid until it expires (JWT_ACCESS_TOKEN_EXPIRE_MINUTES). There is no
+    access-token denylist — keep the access-token lifetime short.
+    """
     # Accept refresh token from body or cookie
     raw_token = None
     if body and body.refresh_token:

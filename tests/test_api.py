@@ -422,3 +422,23 @@ def test_worker_health_error(client):
     assert response.status_code == 503
     data = response.json()
     assert data["status"] == "unhealthy"
+
+
+class TestListJobsPaginationBounds:
+    """Out-of-range pagination params must be rejected with 422, not crash."""
+
+    def test_page_zero_rejected(self, client):
+        response = client.get("/api/jobs?page=0")
+        assert response.status_code == 422
+
+    def test_negative_page_rejected(self, client):
+        response = client.get("/api/jobs?page=-5")
+        assert response.status_code == 422
+
+    def test_per_page_zero_rejected(self, client):
+        response = client.get("/api/jobs?per_page=0")
+        assert response.status_code == 422
+
+    def test_per_page_over_limit_rejected(self, client):
+        response = client.get("/api/jobs?per_page=100000")
+        assert response.status_code == 422

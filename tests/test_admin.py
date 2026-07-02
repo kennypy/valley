@@ -55,6 +55,18 @@ class TestAdminAccess:
         assert response.status_code == 403
 
 
+class TestAdminPaginationBounds:
+    @pytest.mark.parametrize("params", ["page=0", "page=-1", "per_page=0", "per_page=100000"])
+    def test_list_users_rejects_out_of_range_pagination(self, admin_client, params):
+        response = admin_client.get(f"/api/admin/users?{params}")
+        assert response.status_code == 422
+
+    @pytest.mark.parametrize("params", ["page=0", "per_page=0", "per_page=100000"])
+    def test_list_orgs_rejects_out_of_range_pagination(self, admin_client, params):
+        response = admin_client.get(f"/api/admin/orgs?{params}")
+        assert response.status_code == 422
+
+
 class TestAdminUsers:
     @patch("app.api.admin.get_db")
     def test_list_users(self, mock_get_db, admin_client):

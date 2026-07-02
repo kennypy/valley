@@ -2,7 +2,17 @@ import uuid
 from typing import Optional
 
 import magic
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -405,8 +415,8 @@ async def preview_job(
 @limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def list_jobs(
     request: Request,
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     status_filter: Optional[str] = None,
     media_type: Optional[str] = None,
     created_after: Optional[str] = None,
@@ -418,7 +428,6 @@ async def list_jobs(
     import math
     from datetime import datetime
 
-    per_page = min(per_page, 100)
     query = select(Job).where(Job.user_id == user.id)
 
     if status_filter:
