@@ -324,6 +324,12 @@ def deliver_webhook_test(self, webhook_id: str):
         session.close()
 
 
+# Queues to measure: compression and dead_letter are explicitly routed in
+# celery_app.task_routes; everything else (webhook deliveries, cleanup)
+# lands on Celery's default "celery" queue.
+_MONITORED_QUEUES = ("compression", "celery", "dead_letter")
+
+
 @celery_app.task(name="app.workers.tasks.report_queue_depth")
 def report_queue_depth():
     """Periodic task: report Celery queue depth to Prometheus."""
@@ -334,9 +340,12 @@ def report_queue_depth():
         from app.metrics import CELERY_QUEUE_DEPTH
 
         r = redis_lib.from_url(settings.REDIS_URL)
-        depth = r.llen("compression") or 0
-        CELERY_QUEUE_DEPTH.labels(queue="compression").set(depth)
-        return {"queue": "compression", "depth": depth}
+        depths = {}
+        for queue in _MONITORED_QUEUES:
+            depth = r.llen(queue) or 0
+            CELERY_QUEUE_DEPTH.labels(queue=queue).set(depth)
+            depths[queue] = depth
+        return {"depths": depths}
     except Exception:
         logger.debug("Failed to report queue depth", exc_info=True)
         return {"error": "failed"}
