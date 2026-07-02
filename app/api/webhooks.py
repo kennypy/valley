@@ -1,8 +1,5 @@
-import ipaddress
 import secrets
-import socket
 import uuid
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
@@ -15,11 +12,10 @@ from app.csrf import require_csrf_token
 from app.database import get_db
 from app.models import User, Webhook
 from app.rate_limit import limiter
+from app.safe_request import UnsafeURLError, _resolve_and_validate
 from app.schemas import WebhookCreate, WebhookCreateResponse, WebhookListResponse
 
 VALID_EVENTS = {"job.completed", "job.failed", "job.cancelled"}
-
-_MAX_WEBHOOK_URL_LEN = 2048
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -28,31 +24,13 @@ def validate_webhook_url(url: str) -> None:
     """Validate webhook URL to prevent SSRF attacks.
 
     Rejects private/loopback IPs, non-HTTP(S) schemes, and overly long URLs.
+    Delivery-time protection (IP pinning, redirect refusal) lives in
+    app.safe_request.post_pinned.
     """
-    if len(url) > _MAX_WEBHOOK_URL_LEN:
-        raise HTTPException(400, f"Webhook URL too long (max {_MAX_WEBHOOK_URL_LEN} chars)")
-
-    parsed = urlparse(url)
-
-    if parsed.scheme not in ("http", "https"):
-        raise HTTPException(400, "Webhook URL must use http or https scheme")
-
-    hostname = parsed.hostname
-    if not hostname:
-        raise HTTPException(400, "Webhook URL must have a valid hostname")
-
     try:
-        resolved = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    except socket.gaierror:
-        raise HTTPException(400, f"Cannot resolve webhook hostname: {hostname}")
-
-    for family, _, _, _, sockaddr in resolved:
-        ip = ipaddress.ip_address(sockaddr[0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-            raise HTTPException(
-                400,
-                "Webhook URL must not point to a private, loopback, or reserved IP address",
-            )
+        _resolve_and_validate(url)
+    except UnsafeURLError as exc:
+        raise HTTPException(400, f"Webhook {exc}")
 
 
 @router.post("", response_model=WebhookCreateResponse, status_code=status.HTTP_201_CREATED)
