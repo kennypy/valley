@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -52,8 +52,8 @@ def _build_admin_user(user: User, api_key_count: int, org_names: list[str]) -> A
 @limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def list_users(
     request: Request,
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -216,8 +216,8 @@ async def admin_create_user(
 @limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def list_orgs(
     request: Request,
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):

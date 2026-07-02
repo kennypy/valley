@@ -1,6 +1,7 @@
 """Tests for the video compression pipeline."""
 
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -161,11 +162,25 @@ class TestEncodeVideo:
         proc = MagicMock()
         proc.returncode = 1
         proc.wait.return_value = None
-        proc.stderr.read.return_value = "encoding error"
         mock_popen.return_value = proc
 
         with pytest.raises(RuntimeError, match="FFmpeg encoding failed"):
             _encode_video(Path("/in.mp4"), Path("/out.mp4"), "medium", "", 60.0, None)
+
+    @patch("app.compression.video.subprocess.Popen")
+    def test_stderr_goes_to_file_not_pipe(self, mock_popen):
+        """stderr must not be a pipe — an undrained pipe can deadlock ffmpeg."""
+        proc = MagicMock()
+        proc.returncode = 0
+        proc.wait.return_value = None
+        mock_popen.return_value = proc
+
+        _encode_video(Path("/in.mp4"), Path("/out.mp4"), "medium", "", 60.0, None)
+
+        stderr_arg = mock_popen.call_args[1]["stderr"]
+        assert stderr_arg is not subprocess.PIPE
+        # No progress callback: stdout should be discarded, not an undrained pipe
+        assert mock_popen.call_args[1]["stdout"] is subprocess.DEVNULL
 
 
 class TestMonitorProgress:

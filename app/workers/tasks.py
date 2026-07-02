@@ -198,9 +198,8 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
     import hmac
     import json
 
-    import requests
-
     from app.models import Job, Webhook
+    from app.safe_request import UnsafeURLError, post_pinned
 
     session = _get_db_session()
     try:
@@ -226,25 +225,23 @@ def deliver_webhook(self, webhook_id: str, job_id: str, event_type: str):
         signing_key = decrypt_secret(wh.secret)
         signature = hmac.new(signing_key.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
-        # Re-validate URL at delivery time to defend against DNS rebinding
-        from app.api.webhooks import validate_webhook_url
-
+        # Delivery-time SSRF protection: post_pinned re-validates the URL,
+        # pins the connection to the validated IP (defends against DNS
+        # rebinding), and refuses to follow redirects.
         try:
-            validate_webhook_url(wh.url)
-        except Exception:
-            logger.warning(f"Webhook URL failed SSRF validation: {wh.url}")
+            response = post_pinned(
+                wh.url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Valley-Signature": signature,
+                    "X-Valley-Event": event_type,
+                },
+                timeout=10,
+            )
+        except UnsafeURLError as exc:
+            logger.warning(f"Webhook URL failed SSRF validation: {wh.url} ({exc})")
             return
-
-        response = requests.post(
-            wh.url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "X-Valley-Signature": signature,
-                "X-Valley-Event": event_type,
-            },
-            timeout=10,
-        )
         response.raise_for_status()
         logger.info(f"Webhook delivered: {event_type} for job {job_id} to {wh.url}")
 
@@ -281,9 +278,8 @@ def deliver_webhook_test(self, webhook_id: str):
     import hmac
     import json
 
-    import requests
-
     from app.models import Webhook
+    from app.safe_request import UnsafeURLError, post_pinned
 
     session = _get_db_session()
     try:
@@ -302,25 +298,23 @@ def deliver_webhook_test(self, webhook_id: str):
         signing_key = decrypt_secret(wh.secret)
         signature = hmac.new(signing_key.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
-        # Re-validate URL at delivery time to defend against DNS rebinding
-        from app.api.webhooks import validate_webhook_url
-
+        # Delivery-time SSRF protection: post_pinned re-validates the URL,
+        # pins the connection to the validated IP (defends against DNS
+        # rebinding), and refuses to follow redirects.
         try:
-            validate_webhook_url(wh.url)
-        except Exception:
-            logger.warning(f"Test webhook URL failed SSRF validation: {wh.url}")
+            response = post_pinned(
+                wh.url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Valley-Signature": signature,
+                    "X-Valley-Event": "webhook.test",
+                },
+                timeout=10,
+            )
+        except UnsafeURLError as exc:
+            logger.warning(f"Test webhook URL failed SSRF validation: {wh.url} ({exc})")
             return
-
-        response = requests.post(
-            wh.url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "X-Valley-Signature": signature,
-                "X-Valley-Event": "webhook.test",
-            },
-            timeout=10,
-        )
         response.raise_for_status()
         logger.info(f"Test webhook delivered to {wh.url}")
 
@@ -328,6 +322,12 @@ def deliver_webhook_test(self, webhook_id: str):
         logger.warning(f"Test webhook delivery failed for {webhook_id}: {exc}")
     finally:
         session.close()
+
+
+# Queues to measure: compression and dead_letter are explicitly routed in
+# celery_app.task_routes; everything else (webhook deliveries, cleanup)
+# lands on Celery's default "celery" queue.
+_MONITORED_QUEUES = ("compression", "celery", "dead_letter")
 
 
 @celery_app.task(name="app.workers.tasks.report_queue_depth")
@@ -340,9 +340,12 @@ def report_queue_depth():
         from app.metrics import CELERY_QUEUE_DEPTH
 
         r = redis_lib.from_url(settings.REDIS_URL)
-        depth = r.llen("compression") or 0
-        CELERY_QUEUE_DEPTH.labels(queue="compression").set(depth)
-        return {"queue": "compression", "depth": depth}
+        depths = {}
+        for queue in _MONITORED_QUEUES:
+            depth = r.llen(queue) or 0
+            CELERY_QUEUE_DEPTH.labels(queue=queue).set(depth)
+            depths[queue] = depth
+        return {"depths": depths}
     except Exception:
         logger.debug("Failed to report queue depth", exc_info=True)
         return {"error": "failed"}

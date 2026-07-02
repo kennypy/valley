@@ -5,17 +5,34 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from app.config import settings
 
 
+# libpq sslmode values accepted by both psycopg2 (sslmode=) and asyncpg
+# (ssl=, parsed via asyncpg's SSLMode since 0.25).
+_VALID_SSLMODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
+
+
+def _validated_sslmode() -> str:
+    """Return DB_SSLMODE, failing fast at import if it's not a valid mode."""
+    sslmode = settings.DB_SSLMODE
+    if sslmode and sslmode not in _VALID_SSLMODES:
+        raise RuntimeError(
+            f"Invalid DB_SSLMODE {sslmode!r}. Must be one of: {', '.join(_VALID_SSLMODES)}"
+        )
+    return sslmode
+
+
 def _connect_args() -> dict:
-    """Build SSL connect_args if DB_SSLMODE is set."""
-    if settings.DB_SSLMODE:
-        return {"ssl": settings.DB_SSLMODE}
+    """Build SSL connect_args for asyncpg if DB_SSLMODE is set."""
+    sslmode = _validated_sslmode()
+    if sslmode:
+        return {"ssl": sslmode}
     return {}
 
 
 def _sync_connect_args() -> dict:
     """Build SSL connect_args for psycopg2 if DB_SSLMODE is set."""
-    if settings.DB_SSLMODE:
-        return {"sslmode": settings.DB_SSLMODE}
+    sslmode = _validated_sslmode()
+    if sslmode:
+        return {"sslmode": sslmode}
     return {}
 
 

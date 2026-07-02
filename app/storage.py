@@ -2,6 +2,7 @@ import asyncio
 from pathlib import Path
 
 import boto3
+from botocore.client import Config
 from botocore.exceptions import ClientError
 
 from app.config import settings
@@ -95,10 +96,27 @@ def upload_file_sync(file_path: Path, s3_key: str) -> None:
     _upload_sync(str(file_path), s3_key)
 
 
+def _get_presign_client():
+    """Client for generating presigned URLs.
+
+    Signs against S3_PUBLIC_ENDPOINT_URL when set, so the URL works from the
+    user's browser (SigV4 signs the Host header — the URL is only valid for
+    the endpoint it was signed against). Path-style addressing guarantees the
+    /<bucket>/<key> URL shape that the nginx MinIO route expects.
+    """
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.S3_PUBLIC_ENDPOINT_URL or settings.S3_ENDPOINT_URL,
+        aws_access_key_id=settings.S3_ACCESS_KEY,
+        aws_secret_access_key=settings.S3_SECRET_KEY,
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
 def generate_presigned_url(s3_key: str, expires_in: int | None = None) -> str:
     if expires_in is None:
         expires_in = settings.PRESIGNED_URL_EXPIRY
-    client = _get_client()
+    client = _get_presign_client()
     return client.generate_presigned_url(
         "get_object",
         Params={"Bucket": settings.S3_BUCKET, "Key": s3_key},

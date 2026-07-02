@@ -207,27 +207,36 @@ def _encode_video(
 
     encode_timeout = max(300, int(duration * 10))
 
-    process = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    monitor = progress_callback is not None and duration > 0
 
-    try:
-        # Parse progress from FFmpeg output
-        if progress_callback and duration > 0:
-            _monitor_progress(process, duration, progress_callback, encode_timeout)
-        else:
-            process.wait(timeout=encode_timeout)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
-        raise RuntimeError(f"FFmpeg encoding timed out after {encode_timeout}s")
+    # stderr goes to a temp file, not a pipe: libx265 logs heavily and an
+    # undrained 64KB pipe buffer would block ffmpeg mid-encode. stdout only
+    # carries -progress output, so it's a pipe only when we monitor it.
+    with tempfile.TemporaryFile(mode="w+", errors="replace") as stderr_file:
+        process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE if monitor else subprocess.DEVNULL,
+            stderr=stderr_file,
+            text=True,
+        )
 
-    if process.returncode != 0:
-        stderr = process.stderr.read() if process.stderr else ""
-        raise RuntimeError(f"FFmpeg encoding failed (code {process.returncode}): {stderr[:500]}")
+        try:
+            # Parse progress from FFmpeg output
+            if monitor:
+                _monitor_progress(process, duration, progress_callback, encode_timeout)
+            else:
+                process.wait(timeout=encode_timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise RuntimeError(f"FFmpeg encoding timed out after {encode_timeout}s")
+
+        if process.returncode != 0:
+            stderr_file.seek(0)
+            stderr = stderr_file.read()
+            raise RuntimeError(
+                f"FFmpeg encoding failed (code {process.returncode}): {stderr[-500:]}"
+            )
 
 
 def _monitor_progress(

@@ -101,7 +101,7 @@ class TestStorageClient:
             settings.S3_BUCKET, "originals/123/test.jpg", "/tmp/test.jpg"
         )
 
-    @patch("app.storage._get_client")
+    @patch("app.storage._get_presign_client")
     def test_generate_presigned_url(self, mock_get_client):
         from app.storage import generate_presigned_url
 
@@ -118,7 +118,7 @@ class TestStorageClient:
             ExpiresIn=1800,
         )
 
-    @patch("app.storage._get_client")
+    @patch("app.storage._get_presign_client")
     def test_generate_presigned_url_default_expiry(self, mock_get_client):
         from app.storage import generate_presigned_url
 
@@ -129,6 +129,24 @@ class TestStorageClient:
 
         call_args = mock_client.generate_presigned_url.call_args
         assert call_args[1]["ExpiresIn"] == settings.PRESIGNED_URL_EXPIRY
+
+    @patch("app.storage.boto3")
+    def test_presign_client_uses_public_endpoint_when_set(self, mock_boto3):
+        from app.storage import _get_presign_client
+
+        with patch.object(settings, "S3_PUBLIC_ENDPOINT_URL", "https://public.example"):
+            _get_presign_client()
+
+        assert mock_boto3.client.call_args[1]["endpoint_url"] == "https://public.example"
+
+    @patch("app.storage.boto3")
+    def test_presign_client_falls_back_to_internal_endpoint(self, mock_boto3):
+        from app.storage import _get_presign_client
+
+        with patch.object(settings, "S3_PUBLIC_ENDPOINT_URL", ""):
+            _get_presign_client()
+
+        assert mock_boto3.client.call_args[1]["endpoint_url"] == settings.S3_ENDPOINT_URL
 
     @patch("app.storage._get_client")
     def test_delete_file(self, mock_get_client):

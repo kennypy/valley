@@ -1,5 +1,6 @@
 """Prometheus metrics for Valley."""
 
+import secrets
 import time
 
 from fastapi import Request
@@ -119,7 +120,8 @@ def metrics_endpoint(request: Request) -> Response:
     token = settings.METRICS_TOKEN
     if token:
         auth = request.headers.get("Authorization", "")
-        if auth != f"Bearer {token}":
+        expected = f"Bearer {token}"
+        if not secrets.compare_digest(auth.encode(), expected.encode()):
             return Response(
                 content="Unauthorized",
                 status_code=401,

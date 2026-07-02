@@ -20,6 +20,12 @@ services:
       dockerfile: Dockerfile
     env_file: .env
     environment:
+      # Pinned to production even if .env still says development — running
+      # prod with development settings disables the startup security checks
+      # and auto-seeds a known admin account. (A ${VAR:-default} would be
+      # overridden by ENVIRONMENT=development in .env, since compose reads
+      # .env for interpolation.)
+      - ENVIRONMENT=production
       - DB_HOST=db
       - DB_PORT=5432
       - DB_USER=${POSTGRES_USER:-valley}
@@ -46,6 +52,8 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     env_file: .env
+    environment:
+      - ENVIRONMENT=production
     depends_on:
       db:
         condition: service_healthy
@@ -69,6 +77,8 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file: .env
+    environment:
+      - ENVIRONMENT=production
     depends_on:
       redis:
         condition: service_healthy

@@ -60,6 +60,14 @@ class TestMetricsEndpoint:
         response = client.get("/metrics", headers={"Authorization": "Bearer wrong"})
         assert response.status_code == 401
 
+    def test_metrics_token_prefix_rejected(self, client, monkeypatch):
+        """A prefix of the real token must not pass (constant-time compare)."""
+        from app import config
+
+        monkeypatch.setattr(config.settings, "METRICS_TOKEN", "s3cret-tok3n")
+        response = client.get("/metrics", headers={"Authorization": "Bearer s3cret"})
+        assert response.status_code == 401
+
     def test_metrics_correct_bearer_token(self, client, monkeypatch):
         """Correct bearer token returns 200."""
         from app import config

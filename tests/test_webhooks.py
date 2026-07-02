@@ -50,9 +50,8 @@ class TestWebhookCRUD:
 
 class TestWebhookDelivery:
     @patch("app.workers.tasks._get_db_session")
-    @patch("requests.post")
-    @patch("app.api.webhooks.validate_webhook_url")
-    def test_deliver_webhook_success(self, mock_validate, mock_post, mock_get_session):
+    @patch("app.safe_request.post_pinned")
+    def test_deliver_webhook_success(self, mock_post, mock_get_session):
         """Webhook delivery should POST to the registered URL with signature."""
         from app.workers.tasks import deliver_webhook
 
@@ -134,9 +133,8 @@ class TestWebhookDelivery:
             assert str(mock_wh_completed.id) in call_args[1]["args"]
 
     @patch("app.workers.tasks._get_db_session")
-    @patch("requests.post")
-    @patch("app.api.webhooks.validate_webhook_url")
-    def test_deliver_webhook_test(self, mock_validate, mock_post, mock_get_session):
+    @patch("app.safe_request.post_pinned")
+    def test_deliver_webhook_test(self, mock_post, mock_get_session):
         """Test webhook delivery should send a test ping."""
         from app.workers.tasks import deliver_webhook_test
 
