@@ -109,6 +109,13 @@ if settings.ENVIRONMENT != "development":
             "DB_SSLMODE is not set. Use DB_SSLMODE=require in production "
             "to encrypt database connections."
         )
+    # Metrics endpoint auth
+    if not settings.METRICS_TOKEN:
+        raise RuntimeError(
+            "METRICS_TOKEN is not set. /metrics would be publicly accessible. "
+            "Set METRICS_TOKEN and configure Prometheus to send "
+            "'Authorization: Bearer <token>'."
+        )
 else:
     if settings.SECRET_KEY == _INSECURE_SECRET:
         warnings.warn(
